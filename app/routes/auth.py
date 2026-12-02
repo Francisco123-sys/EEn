@@ -118,8 +118,9 @@ def two_factor():
 @login_required
 def logout():
     log_action("auth.logout", "user", current_user.id, commit=True)
-    logout_user()
+    # A ordem importa: logout_user() marca na sessão que o cookie «manter sessão» tem de ser apagado.
     session.clear()
+    logout_user()
     flash("Sessão terminada.", "info")
     return redirect(url_for("auth.login"))
 

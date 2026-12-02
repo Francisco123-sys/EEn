@@ -194,3 +194,14 @@ def test_money_parsing_and_format():
 def test_csv_formula_injection_escaped():
     assert _safe_cell("=HYPERLINK(1)") == "'=HYPERLINK(1)"
     assert _safe_cell("-123.45") == "-123.45"
+
+
+def test_logout_with_remember_me_really_ends_session(client, setup):
+    from tests.conftest import PASSWORD
+
+    client.post("/login", data={"email": "contabilista@a.test", "password": PASSWORD, "remember": "y"})
+    assert client.get_cookie("remember_token") is not None
+    client.post("/logout")
+    assert client.get_cookie("remember_token") is None
+    resp = client.get("/dashboard")
+    assert resp.status_code == 302 and "/login" in resp.headers["Location"]
