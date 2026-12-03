@@ -2,6 +2,8 @@
 
 Todas as credenciais vêm de variáveis de ambiente. Nunca colocar segredos neste ficheiro.
 """
+import hashlib
+import hmac
 import os
 from datetime import timedelta
 
@@ -26,8 +28,20 @@ def _normalise_db_url(url: str | None) -> str | None:
     return url
 
 
+def _secret_key() -> str | None:
+    """SECRET_KEY do ambiente ou, na sua falta, uma chave derivada de DATABASE_URL (que já é secreta).
+
+    A chave derivada é igual em todos os processos e muda quando a palavra-passe da base de dados muda.
+    """
+    key = os.environ.get("SECRET_KEY")
+    if key:
+        return key
+    url = os.environ.get("DATABASE_URL")
+    return hmac.new(url.encode(), b"financepro-secret-key", hashlib.sha256).hexdigest() if url else None
+
+
 class Config:
-    SECRET_KEY = os.environ.get("SECRET_KEY")
+    SECRET_KEY = _secret_key()
     SQLALCHEMY_DATABASE_URI = _normalise_db_url(os.environ.get("DATABASE_URL")) or (
         "sqlite:///" + os.path.join(BASE_DIR, "instance", "financepro-dev.db")
     )
@@ -106,9 +120,8 @@ class TestingConfig(Config):
 class ProductionConfig(Config):
     @classmethod
     def validate(cls):
-        missing = [k for k in ("SECRET_KEY", "DATABASE_URL") if not os.environ.get(k)]
-        if missing:
-            raise RuntimeError("Variáveis de ambiente em falta: " + ", ".join(missing))
+        if not os.environ.get("DATABASE_URL"):
+            raise RuntimeError("Variáveis de ambiente em falta: DATABASE_URL")
 
 
 CONFIGS = {
