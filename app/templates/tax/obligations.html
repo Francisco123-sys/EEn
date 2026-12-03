@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, export3, badge, field, empty %}
+{% block title %}Obrigações fiscais{% endblock %}
+{% block content %}
+{% call page_head("Calendário e obrigações fiscais", [("Gestão fiscal", url_for('tax.index')), ("Obrigações", None)], "Criadas automaticamente pelo apuramento do IVA e pelo processamento salarial (IRPS, INSS), ou registadas manualmente (ex.: IRPC).") %}
+  {{ export3('tax.obligations') }}
+  {% if current_user.can('tax.manage') %}<button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#new-modal"><i data-lucide="plus"></i>Nova obrigação</button>{% endif %}
+{% endcall %}
+<ul class="nav nav-pills gap-1 mb-3 small">
+  <li class="nav-item"><a class="nav-link {{ 'active' if not status }}" href="{{ url_for('tax.obligations') }}">Todas</a></li>
+  {% for k, v in statuses.items() if k != 'cancelled' %}<li class="nav-item"><a class="nav-link {{ 'active' if status == k }}" href="{{ url_for('tax.obligations', status=k) }}">{{ v }}</a></li>{% endfor %}
+</ul>
+{% if calendar %}
+<div class="row g-3">
+  {% for ym, obs in calendar.items()|reverse %}
+  <div class="col-md-6 col-xl-4"><div class="card h-100">
+    <div class="card-header">{{ ym[5:] }}/{{ ym[:4] }}</div>
+    <ul class="list-group list-group-flush small">{% for o in obs %}
+      <li class="list-group-item" style="background:transparent">
+        <div class="d-flex justify-content-between gap-2"><span class="fw-semibold">{{ o.description }}</span><span class="fw-bold text-nowrap">{{ o.amount|money }}</span></div>
+        <div class="d-flex justify-content-between align-items-center mt-1"><span class="text-muted">Vence {{ o.due_date|date_pt }}{% if o.paid_at %} · paga {{ o.paid_at|date_pt }}{% if o.paid_late %} <span class="text-neg">(atraso)</span>{% endif %}{% endif %}</span>{{ badge(o.display_status, o.status_label) }}</div>
+        {% if o.status == 'pending' and current_user.can('tax.manage') %}
+        <form method="post" action="{{ url_for('tax.obligation_pay', ob_id=o.id) }}" class="d-flex flex-wrap gap-1 mt-2" data-confirm="Registar o pagamento de {{ o.amount|money }}?">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="date" name="date" class="form-control form-control-sm" style="width:140px" value="{{ today.isoformat() }}">
+          <select name="bank_account_id" class="form-select form-select-sm" style="width:auto">{% for bid, name in banks %}<option value="{{ bid }}">{{ name }}</option>{% endfor %}</select>
+          <input name="reference" class="form-control form-control-sm" style="width:120px" placeholder="Ref.">
+          <button class="btn btn-sm btn-success">Pagar</button></form>{% endif %}
+      </li>{% endfor %}</ul>
+  </div></div>
+  {% endfor %}
+</div>
+{% else %}<div class="card">{{ empty('calendar-days', 'Sem obrigações.') }}</div>{% endif %}
+<div class="modal fade" id="new-modal" tabindex="-1" aria-hidden="true"><div class="modal-dialog"><div class="modal-content">
+  <form method="post" action="{{ url_for('tax.obligation_new') }}" novalidate>
+    {{ form.hidden_tag() }}
+    <div class="modal-header"><h5 class="modal-title">Nova obrigação fiscal</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body row g-3">{{ field(form.tax_id) }}{{ field(form.description) }}{{ field(form.period_year, 'col-6') }}{{ field(form.period_month, 'col-6') }}{{ field(form.due_date, 'col-6') }}{{ field(form.amount, 'col-6') }}</div>
+    <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-primary">Registar</button></div>
+  </form></div></div></div>
+{% endblock %}

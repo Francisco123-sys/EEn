@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, export3 %}
+{% block title %}Alterações no capital próprio{% endblock %}
+{% block content %}
+{% call page_head('Demonstração das alterações no capital próprio', [("Relatórios", url_for('reports.index')), ("Capital próprio", None)], start|date_pt ~ ' a ' ~ end|date_pt) %}{{ export3('reports.equity') }}{% endcall %}
+<div class="card">
+  {% include "reports/_period.html" %}
+  <div class="table-responsive"><table class="table align-middle">
+    <thead><tr><th>Componente</th><th class="num">Saldo em {{ start|date_pt }}</th><th class="num">Variações</th><th class="num">Saldo em {{ end|date_pt }}</th></tr></thead>
+    <tbody>
+      {% for r in eq.rows %}<tr><td>{{ r.account.code }} {{ r.account.name }}</td><td class="num">{{ r.opening|money(show_currency=False) }}</td><td class="num">{{ r.movements|money(show_currency=False) }}</td><td class="num">{{ r.closing|money(show_currency=False) }}</td></tr>{% endfor %}
+      <tr><td>Resultado do período ainda não apurado</td><td class="num">{{ eq.prior_unclosed|money(show_currency=False) }}</td><td class="num">{{ (eq.unclosed - eq.prior_unclosed)|money(show_currency=False) }}</td><td class="num">{{ eq.unclosed|money(show_currency=False) }}</td></tr>
+    </tbody>
+    <tfoot><tr><td>Total do capital próprio</td><td class="num">{{ eq.totals.opening|money }}</td><td class="num">{{ eq.totals.movements|money }}</td><td class="num">{{ eq.totals.closing|money }}</td></tr></tfoot>
+  </table></div>
+  <div class="card-body border-top small text-muted">Resultado líquido do período (demonstração de resultados): {{ eq.net_result|money }}.</div>
+</div>
+{% endblock %}

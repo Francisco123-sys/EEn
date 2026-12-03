@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, export3 %}
+{% block title %}Fluxos de caixa{% endblock %}
+{% block content %}
+{% call page_head('Demonstração dos fluxos de caixa', [("Relatórios", url_for('reports.index')), ("Fluxos de caixa", None)], start|date_pt ~ ' a ' ~ end|date_pt ~ ' · método directo, classificado pela contrapartida de cada movimento de caixa/bancos.') %}{{ export3('reports.cash_flow') }}{% endcall %}
+<div class="card">
+  {% include "reports/_period.html" %}
+  <div class="px-3 pt-3">{% if cf.reconciles %}<span class="balance-pill balance-ok">Saldo inicial + variação = saldo final</span>{% else %}<span class="balance-pill balance-bad">Não reconcilia</span>{% endif %}</div>
+  <div class="table-responsive"><table class="table align-middle">
+    <tbody>
+      <tr class="table-light"><td class="fw-semibold">Caixa e equivalentes no início do período</td><td class="num fw-semibold">{{ cf.opening|money }}</td></tr>
+      {% for key, title in [('operating', 'Actividades operacionais'), ('investing', 'Actividades de investimento'), ('financing', 'Actividades de financiamento')] %}
+      <tr class="row-aggregate"><td colspan="2" class="fw-bold">{{ title }}</td></tr>
+      {% for label, v in cf.activities[key] %}<tr><td class="ps-4">{{ label }}</td><td class="num {{ 'text-neg' if v < 0 }}">{{ v|money(show_currency=False) }}</td></tr>{% else %}<tr><td class="ps-4 text-muted">Sem movimentos</td><td></td></tr>{% endfor %}
+      <tr><td class="ps-4 fw-semibold">Fluxo líquido das {{ title|lower }}</td><td class="num fw-semibold">{{ cf.totals[key]|money }}</td></tr>
+      {% endfor %}
+      <tr><td class="fw-semibold">Variação de caixa e equivalentes</td><td class="num fw-semibold">{{ cf.net|money }}</td></tr>
+      <tr class="table-primary"><td class="fw-bold">Caixa e equivalentes no fim do período</td><td class="num fw-bold">{{ cf.closing|money }}</td></tr>
+    </tbody>
+  </table></div>
+</div>
+{% endblock %}

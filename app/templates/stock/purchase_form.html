@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head %}
+{% block title %}{{ 'Editar ' ~ expense.number if expense else 'Nova compra' }}{% endblock %}
+{% block content %}
+{{ page_head('Editar ' ~ expense.number if expense else 'Nova compra de mercadorias', [("Stock", url_for('stock.index')), ("Compra", None)], 'A compra segue a aprovação normal das despesas; o stock entra quando for aprovada.') }}
+{% set f = request.form %}
+{% set posted = request.method == 'POST' %}
+<form method="post" novalidate id="purchase-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="card mb-3"><div class="card-body row g-3">
+    <div class="col-md-6"><label class="form-label" for="supplier_id">Fornecedor</label>
+      {% set sel = f.get('supplier_id') if posted else (expense.supplier_id|string if expense else '') %}
+      <select id="supplier_id" name="supplier_id" class="form-select" required><option value="">Seleccionar…</option>
+        {% for sid, name in suppliers %}<option value="{{ sid }}" {{ 'selected' if sel == sid|string }}>{{ name }}</option>{% endfor %}</select></div>
+    <div class="col-md-6"><label class="form-label" for="supplier_doc">N.º da factura do fornecedor</label><input id="supplier_doc" name="supplier_doc" class="form-control" maxlength="60" value="{{ f.get('supplier_doc', '') if posted else (expense.supplier_doc or '' if expense else '') }}"></div>
+    <div class="col-md-3"><label class="form-label" for="date">Data</label><input id="date" type="date" name="date" class="form-control" value="{{ f.get('date', '') if posted else (expense.date if expense else today).isoformat() }}"></div>
+    <div class="col-md-3"><label class="form-label" for="due_date">Vencimento</label><input id="due_date" type="date" name="due_date" class="form-control" value="{{ f.get('due_date', '') if posted else (expense.due_date if expense else default_due).isoformat() }}"></div>
+    <div class="col-md-6"><label class="form-label" for="description">Descrição</label><input id="description" name="description" class="form-control" maxlength="300" value="{{ f.get('description', '') if posted else (expense.description if expense else 'Compra de mercadorias') }}"></div>
+  </div></div>
+  <div class="card">
+    <div class="card-header d-flex justify-content-between align-items-center">Produtos
+      <button type="button" class="btn btn-sm btn-outline-primary" id="add-line"><i data-lucide="plus"></i>Linha</button></div>
+    <div class="table-responsive"><table class="table lines-table align-middle">
+      <thead><tr><th style="min-width:260px">Produto</th><th style="width:120px">Qtd.</th><th style="width:160px">Custo unitário (sem IVA)</th><th class="num" style="width:140px">Total</th><th></th></tr></thead>
+      <tbody id="lines-body"></tbody>
+      <tfoot>
+        <tr><td colspan="3" class="text-end">Subtotal</td><td class="num" id="p-net">0,00</td><td></td></tr>
+        <tr><td colspan="3" class="text-end"><label for="tax_amount">IVA suportado (valor da factura)</label></td><td><input id="tax_amount" name="tax_amount" class="form-control form-control-sm text-end" inputmode="decimal" value="{{ f.get('tax_amount', '') if posted else ('%.2f'|format(expense.tax_amount)|replace('.', ',') if expense else '0,00') }}"></td><td></td></tr>
+        <tr><td colspan="3" class="text-end">Total</td><td class="num" id="p-total">0,00</td><td></td></tr>
+      </tfoot>
+    </table></div>
+    <div class="card-body border-top d-flex flex-wrap gap-2 justify-content-end">
+      <a class="btn btn-light" href="{{ url_for('stock.index') }}">Cancelar</a>
+      <button class="btn btn-outline-primary" name="action" value="save"><i data-lucide="save"></i>Gravar rascunho</button>
+      <button class="btn btn-primary" name="action" value="submit"><i data-lucide="send"></i>Gravar e submeter</button>
+    </div>
+  </div>
+</form>
+<template id="line-template"><tr>
+  <td><select name="item_product" class="form-select form-select-sm" required><option value="">Seleccionar…</option>
+    {% for p in products %}<option value="{{ p.id }}" data-cost="{{ '%.2f'|format(p.purchase_price) }}">{{ p.sku }} — {{ p.name }}</option>{% endfor %}</select></td>
+  <td><input name="item_quantity" class="form-control form-control-sm text-end" inputmode="decimal" value="1"></td>
+  <td><input name="item_cost" class="form-control form-control-sm text-end" inputmode="decimal" placeholder="0,00"></td>
+  <td class="num line-total">0,00</td>
+  <td><button type="button" class="btn btn-sm btn-light" data-remove title="Remover"><i data-lucide="trash-2"></i></button></td>
+</tr></template>
+<script type="application/json" id="initial-lines">{{ lines|tojson }}</script>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/purchase_form.js') }}"></script>{% endblock %}

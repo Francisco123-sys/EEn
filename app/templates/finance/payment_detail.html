@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, badge, attachments %}
+{% block title %}{{ p.number }}{% endblock %}
+{% block content %}
+{% call page_head(('Recebimento ' if p.direction == 'in' else 'Pagamento ') ~ p.number, [("Pagamentos", url_for('finance.payments')), (p.number, None)]) %}
+  <a class="btn btn-outline-secondary" target="_blank" rel="noopener" href="{{ url_for('finance.payment_pdf', payment_id=p.id) }}"><i data-lucide="file-text"></i>{{ 'Recibo' if p.direction == 'in' else 'Comprovativo' }} PDF</a>
+  {% if p.status == 'valid' and current_user.can('finance.manage') and current_user.can('accounting.reverse') %}
+  <button class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#cancel-modal"><i data-lucide="ban"></i>Anular</button>{% endif %}
+{% endcall %}
+<div class="row g-3">
+  <div class="col-xl-8"><div class="card"><div class="card-body row g-3 small">
+    <div class="col-sm-4"><div class="text-muted">Estado</div>{{ badge(p.status, 'Válido' if p.status == 'valid' else 'Anulado') }}</div>
+    <div class="col-sm-4"><div class="text-muted">Data</div><div class="fw-semibold">{{ p.date|date_pt }}</div></div>
+    <div class="col-sm-4"><div class="text-muted">Valor</div><div class="fw-bold fs-5">{{ p.amount|money }}</div></div>
+    <div class="col-sm-4"><div class="text-muted">Entidade</div><div class="fw-semibold">{{ p.partner.name if p.partner else '—' }}</div></div>
+    <div class="col-sm-4"><div class="text-muted">Meio</div><div class="fw-semibold">{{ p.method_label }}</div></div>
+    <div class="col-sm-4"><div class="text-muted">Conta</div><div class="fw-semibold">{{ p.bank_account.name }}</div></div>
+    <div class="col-sm-4"><div class="text-muted">Referência</div><div class="fw-semibold">{{ p.reference or '—' }}</div></div>
+    <div class="col-sm-4"><div class="text-muted">Documento liquidado</div>
+      {% if p.invoice %}<a href="{{ url_for('finance.invoice_detail', invoice_id=p.invoice_id) }}">{{ p.invoice.number }}</a>{% elif p.expense %}<a href="{{ url_for('finance.expense_detail', expense_id=p.expense_id) }}">{{ p.expense.number }}</a>{% else %}Adiantamento / sem documento{% endif %}</div>
+    <div class="col-sm-4"><div class="text-muted">Lançamento</div>{% if p.entry %}<a href="{{ url_for('accounting.entry_detail', entry_id=p.entry_id) }}">{{ p.entry.reference }}</a>{% endif %}</div>
+    {% if p.notes %}<div class="col-12"><div class="text-muted">Notas</div>{{ p.notes }}</div>{% endif %}
+  </div></div></div>
+  <div class="col-xl-4">{{ attachments(documents, 'payment', p.id, current_user.can('finance.manage')) }}</div>
+</div>
+<div class="modal fade" id="cancel-modal" tabindex="-1" aria-hidden="true"><div class="modal-dialog"><div class="modal-content">
+  <form method="post" action="{{ url_for('finance.payment_cancel', payment_id=p.id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="modal-header"><h5 class="modal-title">Anular {{ p.number }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body"><label class="form-label">Data do estorno</label><input type="date" name="date" class="form-control mb-3" value="{{ today.isoformat() }}">
+      <label class="form-label">Motivo</label><textarea name="reason" class="form-control" rows="3" required minlength="10"></textarea></div>
+    <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-danger">Anular</button></div>
+  </form></div></div></div>
+{% endblock %}

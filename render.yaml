@@ -1,0 +1,64 @@
+services:
+  - type: web
+    name: finance-pro
+    runtime: python
+    plan: starter
+    buildCommand: pip install -r requirements.txt
+    # As migrações correm antes de arrancar; init-roles e sync-chart são idempotentes.
+    startCommand: flask --app run db upgrade && flask --app run init-roles && flask --app run sync-chart && gunicorn run:app --workers 2 --threads 4 --timeout 60 --bind 0.0.0.0:$PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: FLASK_ENV_NAME
+        value: production
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false   # connection string da Neon
+      - key: SESSION_COOKIE_SECURE
+        value: "1"
+      - key: SESSION_MINUTES
+        value: "30"
+      # Armazenamento persistente de documentos (Cloudflare R2 ou AWS S3). Obrigatório para carregar documentos.
+      - key: S3_BUCKET
+        sync: false
+      - key: S3_ENDPOINT_URL
+        sync: false   # ex.: https://<conta>.r2.cloudflarestorage.com (vazio para AWS S3)
+      - key: S3_ACCESS_KEY_ID
+        sync: false
+      - key: S3_SECRET_ACCESS_KEY
+        sync: false
+      - key: S3_REGION
+        value: auto
+      # Recuperação de palavra-passe (opcional)
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+
+  # Verificação diária: detecção de irregularidades e notificações (06:00 em Maputo = 04:00 UTC)
+  - type: cron
+    name: finance-pro-checks
+    runtime: python
+    schedule: "0 4 * * *"
+    buildCommand: pip install -r requirements.txt
+    startCommand: flask --app run run-checks
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: FLASK_ENV_NAME
+        value: production
+      - key: SECRET_KEY
+        fromService:
+          type: web
+          name: finance-pro
+          envVarKey: SECRET_KEY
+      - key: DATABASE_URL
+        sync: false

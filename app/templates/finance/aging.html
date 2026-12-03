@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, export3, empty %}
+{% block title %}Antiguidade de saldos{% endblock %}
+{% block content %}
+{% set is_client = kind == 'client' %}
+{% call page_head('Antiguidade de saldos — ' ~ ('contas a receber' if is_client else 'contas a pagar'), [("Finanças", None), ("Antiguidade", None)], "Saldos em aberto distribuídos pelos dias decorridos desde o vencimento.") %}
+  <div class="btn-group"><a class="btn btn-outline-secondary {{ 'active' if is_client }}" href="{{ url_for('finance.aging') }}">Clientes</a>
+    <a class="btn btn-outline-secondary {{ 'active' if not is_client }}" href="{{ url_for('finance.aging', tipo='fornecedores') }}">Fornecedores</a></div>
+  {{ export3('finance.aging') }}
+{% endcall %}
+<div class="card">
+  {% if rows %}
+  <div class="table-responsive"><table class="table table-hover align-middle">
+    <thead><tr><th>{{ 'Cliente' if is_client else 'Fornecedor' }}</th>{% for b in buckets %}<th class="num">{{ b[1] }}</th>{% endfor %}<th class="num">Total</th></tr></thead>
+    <tbody>{% for name, r in rows %}<tr>
+      <td>{% if r.id %}<a href="{{ url_for('finance.client_detail' if is_client else 'finance.supplier_detail', obj_id=r.id) }}">{{ name }}</a>{% else %}{{ name }}{% endif %}</td>
+      {% for b in buckets %}<td class="num {{ 'text-neg' if b[0] in ['61_90','90p'] and r[b[0]] }}">{{ r[b[0]]|money(show_currency=False) if r[b[0]] else '' }}</td>{% endfor %}
+      <td class="num fw-bold">{{ r.total|money(show_currency=False) }}</td></tr>{% endfor %}</tbody>
+    <tfoot><tr><td>Total</td>{% for b in buckets %}<td class="num">{{ totals[b[0]]|money(show_currency=False) }}</td>{% endfor %}<td class="num">{{ totals.total|money }}</td></tr></tfoot>
+  </table></div>
+  {% else %}{{ empty('hourglass', 'Sem saldos em aberto.') }}{% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, field, badge, attachments %}
+{% block title %}{{ wp.reference }}{% endblock %}
+{% block content %}
+{% call page_head(wp.reference ~ ' — ' ~ wp.title, [("Auditorias", url_for('audit.index')), (wp.audit.code, url_for('audit.detail', audit_id=wp.audit_id)), (wp.reference, None)], 'Preparado por ' ~ wp.prepared_by.name ~ ' · versão ' ~ wp.version) %}
+  {% if wp.status == 'draft' and current_user.can('audit.manage') %}
+  <form method="post" action="{{ url_for('audit.workpaper_action', wp_id=wp.id, action='submeter') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-outline-primary"><i data-lucide="send"></i>Submeter para revisão</button></form>{% endif %}
+{% endcall %}
+<div class="row g-3">
+  <div class="col-xl-8"><div class="card"><div class="card-header d-flex justify-content-between">Conteúdo {{ badge(wp.status, wp.status_label) }}</div><div class="card-body">
+    {% if wp.status != 'approved' and current_user.can('audit.manage') %}
+    <form method="post" class="row g-3" novalidate>{{ form.hidden_tag() }}
+      <input type="hidden" name="reference" value="{{ wp.reference }}">
+      {{ field(form.title, 'col-12') }}{{ field(form.content, 'col-12') }}{{ field(form.cross_refs, 'col-12') }}
+      <div class="col-12"><button class="btn btn-primary"><i data-lucide="save"></i>Gravar (cria nova versão)</button></div></form>
+    {% else %}<div style="white-space:pre-line">{{ wp.content }}</div>{% if wp.cross_refs %}<div class="small text-muted mt-3">Referências cruzadas: {{ wp.cross_refs }}</div>{% endif %}{% endif %}
+  </div></div></div>
+  <div class="col-xl-4">
+    <div class="card"><div class="card-header">Revisão por supervisor</div><div class="card-body small">
+      {% if wp.reviewed_by %}<div>Revisto por <strong>{{ wp.reviewed_by.name }}</strong> em {{ wp.reviewed_at|datetime_pt }}</div>{% if wp.review_notes %}<div class="mt-1">«{{ wp.review_notes }}»</div>{% endif %}{% endif %}
+      {% if wp.status == 'in_review' and current_user.can('audit.opinion') and wp.prepared_by_id != current_user.id %}
+      <form method="post" action="{{ url_for('audit.workpaper_action', wp_id=wp.id, action='aprovar') }}" class="mt-2">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><textarea name="notes" class="form-control form-control-sm mb-2" rows="2" placeholder="Notas de revisão"></textarea>
+        <div class="d-flex gap-2"><button class="btn btn-sm btn-success">Aprovar</button>
+          <button class="btn btn-sm btn-outline-danger" formaction="{{ url_for('audit.workpaper_action', wp_id=wp.id, action='devolver') }}">Devolver</button></div></form>
+      {% elif wp.status == 'in_review' %}<div class="text-muted">Aguarda revisão por um supervisor diferente do preparador.</div>{% endif %}
+    </div></div>
+    <div class="card mt-3"><div class="card-header">Histórico de versões</div><ul class="list-group list-group-flush small">
+      <li class="list-group-item" style="background:transparent">v{{ wp.version }} (actual) · {{ wp.updated_at|datetime_pt }}</li>
+      {% for v in wp.versions %}<li class="list-group-item" style="background:transparent"><details><summary>v{{ v.version }} · {{ v.saved_by.name }} · {{ v.saved_at|datetime_pt }}</summary><div class="mt-2" style="white-space:pre-line">{{ v.content }}</div></details></li>{% endfor %}
+    </ul></div>
+    {{ attachments(documents, 'audit_workpaper', wp.id, current_user.can('audit.manage'), 'Documentos anexos') }}
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, badge, empty %}
+{% block title %}Salários{% endblock %}
+{% block content %}
+{% call page_head("Processamento salarial", [("Salários", None)], "Fluxo: preparar → aprovar (outra pessoa) → contabilizar (gera IRPS/INSS a pagar) → pagar.") %}
+  <a class="btn btn-outline-secondary" href="{{ url_for('payroll.employees_list') }}"><i data-lucide="users"></i>Colaboradores</a>
+  {% if current_user.can('payroll.manage') %}
+  <form method="post" action="{{ url_for('payroll.payroll_new') }}" class="d-flex gap-2">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <select name="month" class="form-select" style="width:auto">{% for m in range(1, 13) %}<option value="{{ m }}" {{ 'selected' if m == today.month }}>{{ '%02d'|format(m) }}</option>{% endfor %}</select>
+    <input type="number" name="year" class="form-control" style="width:100px" value="{{ today.year }}" min="2000" max="2100">
+    <button class="btn btn-primary text-nowrap"><i data-lucide="plus"></i>Nova folha</button></form>{% endif %}
+{% endcall %}
+<div class="card">
+  {% if items %}<div class="table-responsive"><table class="table table-hover align-middle">
+    <thead><tr><th>Período</th><th>Colaboradores</th><th class="num">Bruto</th><th class="num">Líquido</th><th class="num">Encargos entidade</th><th class="num">Custo total</th><th>Estado</th></tr></thead>
+    <tbody>{% for p in items %}<tr><td class="fw-semibold"><a href="{{ url_for('payroll.payroll_detail', payroll_id=p.id) }}">{{ p.label }}</a></td><td>{{ p.items|length }}</td>
+      <td class="num">{{ p.gross_total|money(show_currency=False) }}</td><td class="num">{{ p.net_total|money(show_currency=False) }}</td>
+      <td class="num">{{ p.employer_total|money(show_currency=False) }}</td><td class="num fw-semibold">{{ (p.gross_total + p.employer_total)|money(show_currency=False) }}</td>
+      <td>{{ badge({'draft':'draft','approved':'approved','posted':'posted','paid':'paid'}[p.status], p.status_label) }}</td></tr>{% endfor %}</tbody>
+  </table></div>{% else %}{{ empty('wallet', 'Ainda não há folhas salariais.') }}{% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, export_link, empty %}
+{% block title %}Matriz de riscos{% endblock %}
+{% block content %}
+{% call page_head("Matriz de riscos", [("Auditoria", None), ("Matriz de riscos", None)], "Nível de risco = probabilidade × impacto (escala 1–5). Baixo 1–5 · Moderado 6–11 · Elevado 12–19 · Crítico 20–25.") %}
+  {{ export_link('risks.index') }}
+  {% if current_user.can('risks.manage') %}<a class="btn btn-primary" href="{{ url_for('risks.form') }}"><i data-lucide="plus"></i>Novo risco</a>{% endif %}
+{% endcall %}
+<div class="row g-3">
+  <div class="col-xl-5">
+    <div class="card h-100">
+      <div class="card-header d-flex justify-content-between align-items-center">Heatmap 5×5
+        <div class="btn-group btn-group-sm">
+          <a class="btn btn-outline-secondary {{ 'active' if basis == 'inherent' }}" href="{{ url_for('risks.index', **dict(request.args.to_dict(), basis='inherent')) }}">Inerente</a>
+          <a class="btn btn-outline-secondary {{ 'active' if basis == 'residual' }}" href="{{ url_for('risks.index', **dict(request.args.to_dict(), basis='residual')) }}">Residual</a>
+        </div></div>
+      <div class="card-body">
+        <div class="heatmap" role="grid" aria-label="Matriz de probabilidade por impacto">
+          {% for i in range(5, 0, -1) %}
+            <div class="heat-axis">{{ i }}</div>
+            {% for p in range(1, 6) %}
+              {% set cell = heat[(p, i)] %}{% set b = band(p * i) %}
+              <button type="button" class="heat-cell heat-{{ b[0] }} {{ 'has' if cell else 'empty-cell' }}" role="gridcell"
+                {% if cell %}data-bs-toggle="popover" data-bs-trigger="focus" data-bs-placement="top" data-bs-title="P{{ p }} × I{{ i }} = {{ p * i }} ({{ b[1] }})" data-bs-content="{% for r in cell %}{{ r.code }} — {{ r.title }}{{ '; ' if not loop.last }}{% endfor %}"{% endif %}
+                aria-label="Probabilidade {{ p }}, impacto {{ i }}: {{ cell|length }} risco(s)">
+                {{ cell|length if cell else '' }}<small>{{ p * i }}</small></button>
+            {% endfor %}
+          {% endfor %}
+          <div></div>{% for p in range(1, 6) %}<div class="heat-axis">{{ p }}</div>{% endfor %}
+        </div>
+        <div class="d-flex justify-content-between small text-muted mt-2"><span>↑ Impacto</span><span>Probabilidade →</span></div>
+        <div class="d-flex flex-wrap gap-2 mt-3 small">
+          <span class="band band-low">Baixo</span><span class="band band-moderate">Moderado</span><span class="band band-high">Elevado</span><span class="band band-critical">Crítico</span>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col-xl-7">
+    <div class="card h-100">
+      <form class="filter-bar" method="get" data-autosubmit>
+        <input type="hidden" name="basis" value="{{ basis }}">
+        <input type="search" name="q" value="{{ q }}" class="form-control grow" placeholder="Código, risco ou responsável">
+        <select name="category" class="form-select"><option value="">Todas as categorias</option>{% for c in categories %}<option {{ 'selected' if c == category }}>{{ c }}</option>{% endfor %}</select>
+        <select name="status" class="form-select"><option value="">Todos os estados</option>{% for k, v in statuses.items() %}<option value="{{ k }}" {{ 'selected' if k == status }}>{{ v }}</option>{% endfor %}</select>
+      </form>
+      {% if risks %}
+      <div class="table-responsive"><table class="table table-hover align-middle">
+        <thead><tr><th>Código</th><th>Risco</th><th class="text-center">Inerente</th><th class="text-center">Residual</th><th>Responsável</th><th>Estado</th></tr></thead>
+        <tbody>{% for r in risks %}
+          <tr><td class="fw-semibold">{% if current_user.can('risks.manage') %}<a href="{{ url_for('risks.form', risk_id=r.id) }}">{{ r.code }}</a>{% else %}{{ r.code }}{% endif %}</td>
+            <td style="min-width:240px"><div>{{ r.title }}</div><div class="small text-muted">{{ r.category }}</div></td>
+            <td class="text-center"><span class="band band-{{ r.inherent_band[0] }}" title="{{ r.inherent_band[1] }}">{{ r.inherent_score }}</span></td>
+            <td class="text-center"><span class="band band-{{ r.residual_band[0] }}" title="{{ r.residual_band[1] }}">{{ r.residual_score }}</span></td>
+            <td class="small">{{ r.owner or '—' }}</td><td><span class="status status-{{ {'open':'pending','mitigating':'approved','monitoring':'draft','closed':'posted'}[r.status] }}">{{ r.status_label }}</span></td></tr>
+        {% endfor %}</tbody></table></div>
+      {% else %}{{ empty('grid-3x3', 'Nenhum risco registado.') }}{% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/risks.js') }}"></script>{% endblock %}

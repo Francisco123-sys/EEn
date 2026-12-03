@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, attachments, badge %}
+{% block title %}{{ a.code }}{% endblock %}
+{% block content %}
+{% call page_head(a.code ~ ' — ' ~ a.name, [("Activos fixos", url_for('assets.index')), (a.code, None)], a.category ~ ' · ' ~ a.method_label) %}
+  {% if current_user.can('assets.manage') %}<a class="btn btn-outline-primary" href="{{ url_for('assets.assets_form', obj_id=a.id) }}"><i data-lucide="pencil"></i>Editar</a>{% endif %}
+{% endcall %}
+<div class="row g-3">
+  <div class="col-xl-4">
+    <div class="card"><div class="card-body small">
+      {% for k, v in [('Estado', None), ('Aquisição', a.acquisition_date|date_pt), ('Valor de aquisição', a.acquisition_value|money), ('Vida útil', a.useful_life_months ~ ' meses'), ('Valor residual', a.residual_value|money), ('Depreciação acumulada', a.accumulated|money), ('Valor líquido', a.net_book_value|money), ('Localização', a.location), ('Responsável', a.responsible), ('Fornecedor', a.supplier.name if a.supplier else None), ('Centro de custos', a.cost_center.name if a.cost_center else None)] %}
+      <div class="d-flex justify-content-between gap-3 py-1 border-bottom"><span class="text-muted">{{ k }}</span><span class="text-end">{% if k == 'Estado' %}{{ badge(a.status, a.status_label) }}{% else %}{{ v or '—' }}{% endif %}</span></div>{% endfor %}
+      <div class="progress mt-3" style="height:8px"><div class="progress-bar" style="width:{{ a.depreciated_pct }}%"></div></div><div class="text-muted mt-1">{{ a.depreciated_pct }}% depreciado</div>
+      {% if a.notes %}<div class="mt-2">{{ a.notes }}</div>{% endif %}
+    </div></div>
+    {{ attachments(documents, 'asset', a.id, current_user.can('assets.manage'), 'Factura de aquisição e documentos') }}
+  </div>
+  <div class="col-xl-8"><div class="card"><div class="card-header">Quadro de depreciação</div>
+    <div class="table-responsive" style="max-height:640px"><table class="table align-middle small">
+      <thead><tr><th>Período</th><th class="num">Quota</th><th class="num">Acumulada</th><th class="num">Valor líquido</th><th>Estado</th></tr></thead>
+      <tbody>{% set done = a.depreciations|map(attribute='year')|list %}{% set done_keys = [] %}{% for d in a.depreciations %}{% set _ = done_keys.append((d.year, d.month)) %}{% endfor %}
+        {% for y, m, amount, acc, nbv in schedule %}<tr><td>{{ '%02d'|format(m) }}/{{ y }}</td><td class="num">{{ amount|money(show_currency=False) }}</td><td class="num">{{ acc|money(show_currency=False) }}</td><td class="num">{{ nbv|money(show_currency=False) }}</td>
+          <td>{% if (y, m) in done_keys %}<span class="status status-posted">Contabilizada</span>{% else %}<span class="status status-draft">Prevista</span>{% endif %}</td></tr>{% endfor %}</tbody>
+    </table></div></div></div>
+</div>
+{% endblock %}

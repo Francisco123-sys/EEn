@@ -1,0 +1,138 @@
+{% macro page_head(title, crumbs=[], subtitle=None) -%}
+<div class="fa-page-head">
+  <div>
+    <nav aria-label="breadcrumb"><ol class="breadcrumb">
+      <li class="breadcrumb-item"><a href="{{ url_for('dashboard.index') }}">Início</a></li>
+      {% for label, url in crumbs %}<li class="breadcrumb-item {{ 'active' if not url }}">{% if url %}<a href="{{ url }}">{{ label }}</a>{% else %}{{ label }}{% endif %}</li>{% endfor %}
+    </ol></nav>
+    <h1>{{ title }}</h1>
+    {% if subtitle %}<div class="text-muted small mt-1">{{ subtitle }}</div>{% endif %}
+  </div>
+  <div class="d-flex flex-wrap gap-2 no-print">{{ caller() if caller }}</div>
+</div>
+{%- endmacro %}
+
+{% macro field(f, cols='col-12', help=None) -%}
+<div class="{{ cols }}">
+  {% if f.type == 'BooleanField' %}
+    <div class="form-check form-switch mt-2">
+      {{ f(class='form-check-input' + (' is-invalid' if f.errors else ''), role='switch') }}
+      {{ f.label(class='form-check-label') }}
+    </div>
+  {% else %}
+    {{ f.label(class='form-label') }}
+    {% set cls = ('form-select' if f.type in ['SelectField', 'SelectMultipleField'] else 'form-control') + (' is-invalid' if f.errors else '') %}
+    {% if f.type == 'TextAreaField' %}{{ f(class=cls, rows=3) }}{% elif f.type == 'SelectMultipleField' %}{{ f(class=cls, size=5) }}{% else %}{{ f(class=cls) }}{% endif %}
+  {% endif %}
+  {% for e in f.errors %}<div class="invalid-feedback d-block">{{ e }}</div>{% endfor %}
+  {% if help %}<div class="form-text">{{ help }}</div>{% endif %}
+</div>
+{%- endmacro %}
+
+{% macro status(entry) -%}<span class="status status-{{ entry.status }}">{{ entry.status_label }}</span>{%- endmacro %}
+
+{% macro pagination(page, endpoint) -%}
+{% if page.pages > 1 %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 px-3 py-2 border-top small">
+  <span class="text-muted">{{ page.total }} registo(s) · página {{ page.page }} de {{ page.pages }}</span>
+  <ul class="pagination pagination-sm mb-0">
+    {% set args = request.args.to_dict() %}
+    <li class="page-item {{ 'disabled' if not page.has_prev }}"><a class="page-link" href="{{ url_for(endpoint, **dict(args, page=page.prev_num or 1)) }}">‹</a></li>
+    {% for p in page.iter_pages(left_edge=1, right_edge=1, left_current=2, right_current=2) %}
+      {% if p %}<li class="page-item {{ 'active' if p == page.page }}"><a class="page-link" href="{{ url_for(endpoint, **dict(args, page=p)) }}">{{ p }}</a></li>
+      {% else %}<li class="page-item disabled"><span class="page-link">…</span></li>{% endif %}
+    {% endfor %}
+    <li class="page-item {{ 'disabled' if not page.has_next }}"><a class="page-link" href="{{ url_for(endpoint, **dict(args, page=page.next_num or page.page)) }}">›</a></li>
+  </ul>
+</div>
+{% elif page.total %}
+<div class="px-3 py-2 border-top small text-muted">{{ page.total }} registo(s)</div>
+{% endif %}
+{%- endmacro %}
+
+{% macro export_link(endpoint, formats=('csv',)) -%}
+{% set args = dict(request.view_args or {}, **request.args.to_dict()) %}{% set _ = args.update(kwargs) %}
+{% if formats|length > 1 %}
+<div class="dropdown">
+  <button class="btn btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown"><i data-lucide="download"></i>Exportar</button>
+  <div class="dropdown-menu dropdown-menu-end">
+    {% for f, label, icon in [('pdf','PDF','file-text'),('xlsx','Excel (XLSX)','file-spreadsheet'),('csv','CSV','file')] if f in formats %}
+    <a class="dropdown-item" href="{{ url_for(endpoint, **dict(args, export=f)) }}"><i data-lucide="{{ icon }}" class="me-2" style="width:16px"></i>{{ label }}</a>
+    {% endfor %}
+  </div>
+</div>
+{% else %}
+<a class="btn btn-outline-secondary" href="{{ url_for(endpoint, **dict(args, export='csv')) }}"><i data-lucide="download"></i>CSV</a>
+{% endif %}
+<button type="button" class="btn btn-outline-secondary" data-print><i data-lucide="printer"></i>Imprimir</button>
+{%- endmacro %}
+
+{% macro export3(endpoint) -%}{{ export_link(endpoint, ('pdf','xlsx','csv')) }}{%- endmacro %}
+
+{% macro cell(value, fmt=None) -%}
+{% if fmt == 'money' %}<span class="{{ 'text-neg' if value is not none and value < 0 }}">{{ value|money(show_currency=False) }}</span>
+{% elif fmt == 'date' %}{{ value|date_pt }}
+{% elif fmt == 'bool' %}{% if value %}<span class="status status-posted">Sim</span>{% else %}<span class="status status-draft">Não</span>{% endif %}
+{% else %}{{ value if value is not none and value != '' else '—' }}{% endif %}
+{%- endmacro %}
+
+{% macro badge(code, label) -%}
+{% set cls = {'draft':'draft','pending':'pending','approved':'approved','issued':'approved','partial':'pending','paid':'posted',
+ 'posted':'posted','overdue':'reversed','cancelled':'reversed','rejected':'reversed','reversed':'reversed','valid':'posted',
+ 'planned':'draft','in_progress':'approved','reporting':'pending','closed':'posted','identified':'pending','analysis':'pending',
+ 'confirmed':'reversed','implementing':'approved','implemented':'posted','verifying':'approved','open':'pending',
+ 'dismissed':'draft','in_review':'pending','review':'pending','done':'posted','active':'posted','maintenance':'pending',
+ 'disposed':'draft','low':'posted','moderate':'pending','high':'reversed','critical':'reversed'}.get(code, 'draft') %}
+<span class="status status-{{ cls }}">{{ label }}</span>
+{%- endmacro %}
+
+{% macro attachments(docs, entity_type, entity_id, can_upload=True, title='Documentos anexos') -%}
+<div class="card mt-3">
+  <div class="card-header d-flex justify-content-between align-items-center">{{ title }} <span class="badge text-bg-light border">{{ docs|length }}</span></div>
+  {% if docs %}
+  <ul class="list-group list-group-flush small">
+    {% for d in docs %}
+    <li class="list-group-item d-flex justify-content-between align-items-center gap-2" style="background:transparent">
+      <span class="text-truncate"><i data-lucide="{{ 'image' if d.mime_type.startswith('image') else 'file-text' }}" style="width:15px"></i>
+        <a href="{{ url_for('documents.detail', doc_id=d.id) }}">{{ d.title }}</a> <span class="text-muted">· v{{ d.version }} · {{ d.size_label }}</span></span>
+      <a class="btn btn-sm btn-light" target="_blank" rel="noopener" href="{{ url_for('documents.file', doc_id=d.id) }}" title="Abrir"><i data-lucide="external-link"></i></a>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}<div class="card-body small text-muted py-2">Sem documentos.</div>{% endif %}
+  {% if can_upload %}
+  <div class="card-body border-top">
+    <form method="post" action="{{ url_for('documents.upload') }}" enctype="multipart/form-data" class="row g-2 align-items-end">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="entity_type" value="{{ entity_type }}"><input type="hidden" name="entity_id" value="{{ entity_id }}">
+      <input type="hidden" name="next" value="{{ request.full_path }}">
+      <div class="col-12"><input type="file" name="file" class="form-control form-control-sm" required accept=".pdf,.png,.jpg,.jpeg,.xlsx,.docx,.csv,.txt"></div>
+      <div class="col-7"><input name="title" class="form-control form-control-sm" placeholder="Título (opcional)" maxlength="200"></div>
+      <div class="col-5"><select name="category" class="form-select form-select-sm">{% for c in ['Comprovativo','Factura','Recibo','Contrato','Extracto bancário','Declaração fiscal','Evidência de auditoria','Papel de trabalho','Outro'] %}<option>{{ c }}</option>{% endfor %}</select></div>
+      <div class="col-12"><button class="btn btn-sm btn-outline-primary w-100"><i data-lucide="upload"></i>Anexar documento</button></div>
+    </form>
+  </div>
+  {% endif %}
+</div>
+{%- endmacro %}
+
+{% macro kpi_card(label, value, icon, tone, sub=None, href=None) -%}
+<div class="card kpi h-100">
+  <div class="kpi-label"><span class="kpi-icon tone-{{ tone }}"><i data-lucide="{{ icon }}"></i></span>{{ label }}</div>
+  <div class="kpi-value">{% if href %}<a class="text-reset" href="{{ href }}">{{ value }}</a>{% else %}{{ value }}{% endif %}</div>
+  {% if sub %}<div class="kpi-sub">{{ sub }}</div>{% endif %}
+</div>
+{%- endmacro %}
+
+{% macro empty(icon, text) -%}
+<div class="empty"><i data-lucide="{{ icon }}"></i><div>{{ text }}</div></div>
+{%- endmacro %}
+
+{% macro range_form(endpoint, start, end, extra=None) -%}
+<form class="filter-bar" method="get" action="{{ url_for(endpoint) }}" data-autosubmit>
+  {% if extra %}{{ extra }}{% endif %}
+  <label class="small text-muted">De</label><input type="date" name="start" class="form-control form-control-sm" value="{{ start.isoformat() }}">
+  <label class="small text-muted">a</label><input type="date" name="end" class="form-control form-control-sm" value="{{ end.isoformat() }}">
+  {{ caller() if caller }}
+</form>
+{%- endmacro %}

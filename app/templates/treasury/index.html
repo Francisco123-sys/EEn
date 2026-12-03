@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, kpi_card, empty %}
+{% block title %}Tesouraria{% endblock %}
+{% block content %}
+{% call page_head("Tesouraria e bancos", [("Tesouraria", None)], "Saldos calculados a partir dos lançamentos contabilizados. Integrações bancárias e M-Pesa/e-Mola automáticas não estão configuradas: os movimentos são registados ou importados (CSV).") %}
+  <a class="btn btn-outline-secondary" href="{{ url_for('treasury.banks_list') }}"><i data-lucide="list"></i>Contas</a>
+  {% if current_user.can('treasury.manage') %}
+  <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#transfer-modal"><i data-lucide="arrow-left-right"></i>Transferência / depósito / levantamento</button>{% endif %}
+{% endcall %}
+<div class="row g-3">
+  <div class="col-md-4">{{ kpi_card('Saldo total disponível', total|money, 'wallet', 'green', banks|length ~ ' conta(s) activa(s)') }}</div>
+  <div class="col-md-4">{{ kpi_card('Saldo previsto em 13 semanas', (forecast[-1].balance if forecast else total)|money, 'trending-up', 'blue', 'Recebimentos − pagamentos previstos') }}</div>
+  <div class="col-md-4">{{ kpi_card('Movimentos por reconciliar', unrec.values()|sum, 'git-compare', 'orange', 'Linhas de extracto sem correspondência') }}</div>
+</div>
+<div class="row g-3 mt-1">
+  <div class="col-xl-5"><div class="card h-100">
+    <div class="card-header">Contas</div>
+    {% if banks %}<ul class="list-group list-group-flush">{% for b in banks %}
+      <li class="list-group-item d-flex justify-content-between align-items-center" style="background:transparent">
+        <div><a class="fw-semibold" href="{{ url_for('treasury.account_detail', obj_id=b.id) }}">{{ b.name }}</a>
+          <div class="small text-muted">{{ b.kind_label }} · {{ b.account.code }}{% if b.number %} · {{ b.number }}{% endif %}</div></div>
+        <div class="text-end"><div class="fw-bold {{ 'text-neg' if balances[b.id] < 0 }}">{{ balances[b.id]|money }}</div>
+          <a class="small" href="{{ url_for('treasury.reconciliation', obj_id=b.id) }}">Reconciliar{% if unrec[b.id] %} ({{ unrec[b.id] }}){% endif %}</a></div></li>{% endfor %}</ul>
+    {% else %}{{ empty('landmark', 'Crie a primeira conta de tesouraria.') }}{% endif %}
+  </div></div>
+  <div class="col-xl-7"><div class="card h-100">
+    <div class="card-header">Previsão de fluxo de caixa (13 semanas)</div>
+    <div class="card-body"><div class="chart-box sm"><canvas id="forecast-chart" role="img" aria-label="Previsão de tesouraria"></canvas></div>
+      <p class="small text-muted mb-0 mt-2">Base: saldo actual {{ opening|money }}, facturas em aberto, despesas aprovadas por pagar e obrigações fiscais pendentes, pela data de vencimento (valores vencidos na 1.ª semana).</p></div>
+  </div></div>
+</div>
+{% if closings %}<div class="card mt-3"><div class="card-header">Últimos fechos de caixa</div>
+  <div class="table-responsive"><table class="table align-middle small"><thead><tr><th>Data</th><th>Caixa</th><th class="num">Contabilístico</th><th class="num">Contado</th><th class="num">Diferença</th><th>Responsável</th></tr></thead>
+  <tbody>{% for c in closings %}<tr><td>{{ c.date|date_pt }}</td><td>{{ c.bank_account.name }}</td><td class="num">{{ c.book_balance|money(show_currency=False) }}</td><td class="num">{{ c.counted|money(show_currency=False) }}</td>
+    <td class="num {{ 'text-neg' if c.difference }}">{{ c.difference|money(show_currency=False) }}</td><td>{{ c.closed_by.name }}</td></tr>{% endfor %}</tbody></table></div></div>{% endif %}
+
+<div class="modal fade" id="transfer-modal" tabindex="-1" aria-hidden="true"><div class="modal-dialog"><div class="modal-content">
+  <form method="post" action="{{ url_for('treasury.transfer') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="modal-header"><h5 class="modal-title">Movimento entre contas</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body row g-3">
+      <div class="col-6"><label class="form-label">Origem</label><select name="source_id" class="form-select">{% for b in banks %}<option value="{{ b.id }}">{{ b.name }}</option>{% endfor %}</select></div>
+      <div class="col-6"><label class="form-label">Destino</label><select name="dest_id" class="form-select">{% for b in banks %}<option value="{{ b.id }}" {{ 'selected' if loop.index == 2 }}>{{ b.name }}</option>{% endfor %}</select></div>
+      <div class="col-6"><label class="form-label">Data</label><input type="date" name="date" class="form-control" value="{{ today.isoformat() }}"></div>
+      <div class="col-6"><label class="form-label">Valor</label><input name="amount" class="form-control text-end" inputmode="decimal" required></div>
+      <div class="col-12"><label class="form-label">Descrição</label><input name="description" class="form-control" maxlength="300" placeholder="Ex.: Depósito da receita da loja"></div>
+    </div>
+    <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-primary">Registar</button></div>
+  </form></div></div></div>
+<script type="application/json" id="forecast-data">{{ {'labels': forecast|map(attribute='start')|map('date_pt')|list, 'in': forecast|map(attribute='in')|map('string')|list, 'out': forecast|map(attribute='out')|map('string')|list, 'balance': forecast|map(attribute='balance')|map('string')|list}|tojson }}</script>
+{% endblock %}
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.js"></script>
+<script src="{{ url_for('static', filename='js/charts.js') }}"></script>
+{% endblock %}

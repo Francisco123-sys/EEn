@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, field %}
+{% block title %}Procedimento{% endblock %}
+{% block content %}
+{{ page_head("Procedimento de auditoria", [("Auditorias", url_for('audit.index')), (task.program.audit.code, url_for('audit.detail', audit_id=task.program.audit_id)), ("Procedimento", None)], task.program.title) }}
+<div class="card" style="max-width:980px"><div class="card-body">
+  <form method="post" action="{{ url_for('audit.task_save', task_id=task.id) }}" class="row g-3" novalidate>{{ form.hidden_tag() }}
+    {{ field(form.procedure, 'col-12') }}{{ field(form.task_type, 'col-md-4') }}{{ field(form.sample, 'col-md-4') }}{{ field(form.evidence_required, 'col-md-4') }}
+    {{ field(form.responsible_id, 'col-md-4') }}{{ field(form.due_date, 'col-md-4') }}{{ field(form.status, 'col-md-4') }}{{ field(form.result, 'col-12') }}
+    <div class="col-12 d-flex gap-2"><button class="btn btn-primary">Gravar</button><a class="btn btn-light" href="{{ url_for('audit.detail', audit_id=task.program.audit_id) }}">Cancelar</a></div>
+  </form>
+</div></div>
+{% endblock %}

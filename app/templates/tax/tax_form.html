@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, field %}
+{% block title %}{{ tax.name if tax else 'Novo imposto' }}{% endblock %}
+{% block content %}
+{{ page_head(tax.name if tax else 'Novo imposto', [("Gestão fiscal", url_for('tax.index')), ("Editar" if tax else "Novo", None)], "Para alterar uma taxa a partir de uma data, crie um novo registo com o mesmo código e nova data de início, e feche a vigência do anterior.") }}
+<div class="card" style="max-width:980px"><div class="card-body">
+  <form method="post" class="row g-3" novalidate>
+    {{ form.hidden_tag() }}
+    {{ field(form.code, 'col-md-3') }}{{ field(form.name, 'col-md-6') }}{{ field(form.kind, 'col-md-3') }}
+    {{ field(form.rate, 'col-md-3') }}{{ field(form.valid_from, 'col-md-3') }}{{ field(form.valid_to, 'col-md-3') }}{{ field(form.due_day, 'col-md-3') }}
+    {{ field(form.brackets, 'col-md-6', form.brackets.description) }}
+    <div class="col-md-6 small text-muted pt-4">Exemplo de escalões marginais mensais:<pre class="mb-0">20250;0
+35000;10
+-;32</pre>O imposto é calculado por escalões (cada parte do rendimento à sua taxa).</div>
+    {{ field(form.account_id, 'col-md-6') }}{{ field(form.legal_reference, 'col-md-6') }}
+    {{ field(form.is_validated, 'col-md-4') }}{{ field(form.validated_by, 'col-md-4') }}{{ field(form.is_active, 'col-md-4') }}
+    {{ field(form.notes, 'col-12') }}
+    <div class="col-12 d-flex gap-2"><button class="btn btn-primary"><i data-lucide="save"></i>Gravar</button><a class="btn btn-light" href="{{ url_for('tax.index') }}">Cancelar</a></div>
+  </form>
+</div></div>
+{% endblock %}

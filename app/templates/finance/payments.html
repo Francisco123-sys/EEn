@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, export3, pagination, empty, badge %}
+{% block title %}Pagamentos{% endblock %}
+{% block content %}
+{% call page_head("Recebimentos e pagamentos", [("Finanças", None), ("Pagamentos", None)], "Normalmente registados a partir da factura ou da despesa. Aqui pode registar adiantamentos sem documento associado.") %}
+  {{ export3('finance.payments') }}
+  {% if current_user.can('finance.manage') %}
+  <a class="btn btn-outline-primary" href="{{ url_for('finance.payment_form', direccao='in') }}"><i data-lucide="arrow-down-left"></i>Recebimento</a>
+  <a class="btn btn-outline-primary" href="{{ url_for('finance.payment_form', direccao='out') }}"><i data-lucide="arrow-up-right"></i>Pagamento</a>
+  {% endif %}
+{% endcall %}
+<div class="card">
+  <form class="filter-bar" method="get" data-autosubmit>
+    <input type="search" name="q" value="{{ q }}" class="form-control grow" placeholder="Número, referência ou entidade">
+    <select name="direccao" class="form-select"><option value="">Todos</option><option value="in" {{ 'selected' if direction == 'in' }}>Recebimentos</option><option value="out" {{ 'selected' if direction == 'out' }}>Pagamentos</option></select>
+  </form>
+  {% if page.items %}
+  <div class="table-responsive"><table class="table table-hover align-middle">
+    <thead><tr><th>Número</th><th>Data</th><th>Entidade</th><th>Documento</th><th>Meio</th><th>Conta</th><th class="num">Valor</th><th>Estado</th></tr></thead>
+    <tbody>{% for p in page.items %}
+      <tr><td class="fw-semibold"><a href="{{ url_for('finance.payment_detail', payment_id=p.id) }}">{{ p.number }}</a></td><td>{{ p.date|date_pt }}</td>
+        <td>{{ p.partner.name if p.partner else '—' }}</td><td class="small">{{ p.invoice.number if p.invoice else (p.expense.number if p.expense else 'Adiantamento') }}</td>
+        <td>{{ p.method_label }}</td><td class="small">{{ p.bank_account.name }}</td>
+        <td class="num {{ 'text-pos' if p.direction == 'in' else 'text-neg' }}">{{ ('+' if p.direction == 'in' else '−') }}{{ p.amount|money(show_currency=False) }}</td>
+        <td>{{ badge(p.status, 'Válido' if p.status == 'valid' else 'Anulado') }}</td></tr>
+    {% endfor %}</tbody></table></div>
+  {{ pagination(page, 'finance.payments') }}
+  {% else %}{{ empty('arrow-left-right', 'Sem movimentos.') }}{% endif %}
+</div>
+{% endblock %}

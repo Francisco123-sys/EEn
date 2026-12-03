@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head %}
+{% block title %}{{ doc.title }}{% endblock %}
+{% block content %}
+{% call page_head(doc.title, [("Documentos", url_for('documents.index')), (doc.title, None)], doc.description) %}
+  <a class="btn btn-outline-secondary" href="{{ url_for('documents.file', doc_id=doc.id, download=1) }}"><i data-lucide="download"></i>Descarregar</a>
+  {% if doc.is_previewable %}<a class="btn btn-primary" target="_blank" rel="noopener" href="{{ url_for('documents.file', doc_id=doc.id) }}"><i data-lucide="eye"></i>Pré-visualizar</a>{% endif %}
+{% endcall %}
+<div class="row g-3">
+  <div class="col-xl-7">
+    <div class="card">
+      {% if doc.mime_type.startswith('image/') %}<div class="card-body text-center"><img src="{{ url_for('documents.file', doc_id=doc.id) }}" alt="{{ doc.title }}" class="img-fluid rounded" style="max-height:520px"></div>
+      {% else %}<div class="empty"><i data-lucide="file-text"></i><div>{{ doc.filename }}</div><div class="small">Abra a pré-visualização num novo separador.</div></div>{% endif %}
+    </div>
+  </div>
+  <div class="col-xl-5">
+    <div class="card"><div class="card-header">Metadados</div><div class="card-body small">
+      {% for k, v in [('Categoria', doc.category), ('Ficheiro', doc.filename), ('Tipo', doc.mime_type), ('Tamanho', doc.size_label), ('Versão', doc.version), ('SHA-256', doc.sha256[:24] ~ '…'), ('Carregado por', doc.uploaded_by.name), ('Data', doc.created_at|datetime_pt)] %}
+      <div class="d-flex justify-content-between gap-3 py-1 border-bottom"><span class="text-muted">{{ k }}</span><span class="text-end text-break">{{ v }}</span></div>{% endfor %}
+      {% if link %}<div class="py-1"><span class="text-muted">Associado a</span> <a href="{{ link }}">{{ doc.entity_type|replace('_', ' ') }} #{{ doc.entity_id }}</a></div>{% endif %}
+    </div></div>
+    <div class="card mt-3"><div class="card-header">Histórico de versões</div>
+      <ul class="list-group list-group-flush small">{% for v in versions %}
+        <li class="list-group-item d-flex justify-content-between" style="background:transparent"><span>v{{ v.version }} · {{ v.filename }}{% if v.id == doc.id %} <span class="badge text-bg-primary">actual</span>{% endif %}</span>
+          <span><span class="text-muted">{{ v.created_at|datetime_pt }}</span> <a href="{{ url_for('documents.file', doc_id=v.id, download=1) }}"><i data-lucide="download" style="width:14px"></i></a></span></li>{% endfor %}</ul>
+      {% if current_user.can('documents.manage') and doc.is_latest %}
+      <div class="card-body border-top">
+        <form method="post" action="{{ url_for('documents.upload') }}" enctype="multipart/form-data" class="d-flex gap-2">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="replaces" value="{{ doc.id }}">
+          <input type="hidden" name="title" value="{{ doc.title }}"><input type="hidden" name="next" value="{{ request.path }}">
+          <input type="file" name="file" class="form-control form-control-sm" required>
+          <button class="btn btn-sm btn-outline-primary text-nowrap">Nova versão</button>
+        </form>
+      </div>{% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

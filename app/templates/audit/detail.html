@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, field, badge, attachments, empty %}
+{% block title %}{{ a.code }}{% endblock %}
+{% block content %}
+{% call page_head(a.code ~ ' — ' ~ a.title, [("Auditorias", url_for('audit.index')), (a.code, None)], a.type_label ~ ' · ' ~ a.start_date|date_pt ~ ' a ' ~ a.end_date|date_pt ~ ' · responsável ' ~ a.lead.name) %}
+  <a class="btn btn-outline-secondary" href="{{ url_for('audit.report', audit_id=a.id) }}"><i data-lucide="file-text"></i>Relatório e parecer</a>
+  {% if current_user.can('audit.manage') %}
+  <a class="btn btn-outline-primary" href="{{ url_for('audit.audit_form', audit_id=a.id) }}"><i data-lucide="pencil"></i>Editar</a>
+  <a class="btn btn-outline-primary" href="{{ url_for('audit.workpaper_new', audit_id=a.id) }}"><i data-lucide="file-plus"></i>Papel de trabalho</a>
+  <a class="btn btn-primary" href="{{ url_for('audit.finding_form', audit_id=a.id) }}"><i data-lucide="plus"></i>Constatação</a>{% endif %}
+{% endcall %}
+<ul class="nav nav-tabs mb-3" role="tablist">
+  {% for id, label in [('plano', 'Planeamento'), ('programa', 'Programa'), ('papeis', 'Papéis de trabalho (' ~ a.workpapers|length ~ ')'), ('constatacoes', 'Constatações (' ~ a.findings|length ~ ')')] %}
+  <li class="nav-item"><button class="nav-link {{ 'active' if loop.first }}" data-bs-toggle="tab" data-bs-target="#{{ id }}" type="button">{{ label }}</button></li>{% endfor %}
+</ul>
+<div class="tab-content">
+  <div class="tab-pane fade show active" id="plano"><div class="row g-3">
+    <div class="col-xl-8"><div class="card"><div class="card-body">
+      <div class="d-flex flex-wrap gap-4 mb-3"><div><div class="small text-muted">Estado</div>{{ badge(a.status, a.status_label) }}</div>
+        <div><div class="small text-muted">Departamento</div>{{ a.department.name if a.department else '—' }}</div>
+        <div><div class="small text-muted">Equipa</div>{{ a.team or '—' }}</div><div><div class="small text-muted">Progresso</div>{{ a.progress }}%</div></div>
+      {% for label, text in [('Objectivos', a.objectives), ('Âmbito', a.scope), ('Critérios', a.criteria), ('Metodologia', a.methodology), ('Recursos', a.resources)] %}
+      <h6 class="mt-3">{{ label }}</h6><p class="small mb-0" style="white-space:pre-line">{{ text or '—' }}</p>{% endfor %}
+    </div></div></div>
+    <div class="col-xl-4">{{ attachments(documents, 'audit', a.id, current_user.can('audit.manage'), 'Documentos da auditoria') }}</div>
+  </div></div>
+
+  <div class="tab-pane fade" id="programa">
+    {% for p in a.programs %}
+    <div class="card mb-3"><div class="card-header">{{ p.title }}{% if p.objective %}<div class="small text-muted fw-normal">{{ p.objective }}</div>{% endif %}</div>
+      {% if p.tasks %}<div class="table-responsive"><table class="table align-middle small">
+        <thead><tr><th>Procedimento</th><th>Tipo</th><th>Amostra</th><th>Evidência</th><th>Responsável</th><th>Prazo</th><th>Estado</th><th></th></tr></thead>
+        <tbody>{% for t in p.tasks %}<tr><td style="min-width:240px">{{ t.procedure }}{% if t.result %}<div class="text-muted mt-1">Resultado: {{ t.result }}</div>{% endif %}</td>
+          <td>{{ t.type_label }}</td><td>{{ t.sample or '—' }}</td><td>{{ t.evidence_required or '—' }}</td><td>{{ t.responsible.name if t.responsible else '—' }}</td>
+          <td class="{{ 'text-neg' if t.due_date and t.due_date < today and t.status != 'done' }}">{{ t.due_date|date_pt }}</td><td>{{ badge(t.status, t.status_label) }}</td>
+          <td>{% if current_user.can('audit.manage') %}<a class="btn btn-sm btn-light" href="{{ url_for('audit.task_edit', task_id=t.id) }}"><i data-lucide="pencil"></i></a>{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+      {% else %}<div class="card-body small text-muted">Sem procedimentos.</div>{% endif %}
+      {% if current_user.can('audit.manage') %}
+      <div class="card-body border-top"><details><summary class="small text-primary">Adicionar procedimento</summary>
+        <form method="post" action="{{ url_for('audit.task_save', program_id=p.id) }}" class="row g-2 mt-2" novalidate>{{ task_form.hidden_tag() }}
+          {{ field(task_form.procedure, 'col-12') }}{{ field(task_form.task_type, 'col-md-3') }}{{ field(task_form.sample, 'col-md-3') }}{{ field(task_form.evidence_required, 'col-md-6') }}
+          {{ field(task_form.responsible_id, 'col-md-4') }}{{ field(task_form.due_date, 'col-md-4') }}{{ field(task_form.status, 'col-md-4') }}
+          <div class="col-12"><button class="btn btn-sm btn-primary">Adicionar</button></div></form></details></div>{% endif %}
+    </div>
+    {% else %}<div class="card mb-3">{{ empty('list-checks', 'Defina o programa de auditoria.') }}</div>{% endfor %}
+    {% if current_user.can('audit.manage') %}
+    <div class="card"><div class="card-header">Novo programa / área</div><div class="card-body">
+      <form method="post" action="{{ url_for('audit.program_new', audit_id=a.id) }}" class="row g-2" novalidate>{{ program_form.hidden_tag() }}
+        {{ field(program_form.title, 'col-md-5') }}{{ field(program_form.objective, 'col-md-7') }}<div class="col-12"><button class="btn btn-sm btn-primary">Criar programa</button></div></form></div></div>{% endif %}
+  </div>
+
+  <div class="tab-pane fade" id="papeis"><div class="card">
+    {% if a.workpapers %}<div class="table-responsive"><table class="table table-hover align-middle">
+      <thead><tr><th>Ref.</th><th>Título</th><th>Preparado por</th><th>Versão</th><th>Revisão</th><th>Estado</th></tr></thead>
+      <tbody>{% for w in a.workpapers %}<tr><td class="fw-semibold"><a href="{{ url_for('audit.workpaper', wp_id=w.id) }}">{{ w.reference }}</a></td><td>{{ w.title }}</td><td class="small">{{ w.prepared_by.name }}</td>
+        <td>v{{ w.version }}</td><td class="small">{{ w.reviewed_by.name if w.reviewed_by else '—' }}</td><td>{{ badge(w.status, w.status_label) }}</td></tr>{% endfor %}</tbody></table></div>
+    {% else %}{{ empty('file-stack', 'Sem papéis de trabalho.') }}{% endif %}</div></div>
+
+  <div class="tab-pane fade" id="constatacoes"><div class="card">
+    {% if a.findings %}<div class="table-responsive"><table class="table table-hover align-middle">
+      <thead><tr><th>Código</th><th>Constatação</th><th>Risco</th><th>Responsável</th><th>Prazo</th><th>Estado</th></tr></thead>
+      <tbody>{% for f in a.findings %}<tr><td class="fw-semibold"><a href="{{ url_for('audit.finding', finding_id=f.id) }}">{{ f.code }}</a></td><td>{{ f.title }}</td>
+        <td>{{ badge(f.risk_level, f.risk_label) }}</td><td class="small">{{ f.responsible or '—' }}</td><td class="{{ 'text-neg' if f.is_overdue }}">{{ f.due_date|date_pt }}</td><td>{{ badge(f.status, f.status_label) }}</td></tr>{% endfor %}</tbody></table></div>
+    {% else %}{{ empty('clipboard-list', 'Sem constatações.') }}{% endif %}</div></div>
+</div>
+{% endblock %}

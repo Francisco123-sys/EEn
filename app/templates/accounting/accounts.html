@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, export_link, empty %}
+{% block title %}Plano de contas{% endblock %}
+{% block content %}
+{% call page_head("Plano de contas", [("Contabilidade", None), ("Plano de contas", None)], "Estrutura de contas da empresa, com saldos acumulados dos lançamentos contabilizados.") %}
+  {{ export_link('accounting.accounts') }}
+  {% if current_user.can('accounting.accounts') %}
+  <button class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#import-modal"><i data-lucide="upload"></i>Importar</button>
+  <a class="btn btn-primary" href="{{ url_for('accounting.account_form') }}"><i data-lucide="plus"></i>Nova conta</a>
+  {% endif %}
+{% endcall %}
+<div class="card">
+  <form class="filter-bar" method="get" data-autosubmit>
+    <input type="search" name="q" value="{{ q }}" class="form-control grow" placeholder="Pesquisar por código ou designação">
+    <select name="type" class="form-select"><option value="">Todas as naturezas</option>
+      {% for k, v in types.items() %}<option value="{{ k }}" {{ 'selected' if typ == k }}>{{ v }}</option>{% endfor %}</select>
+  </form>
+  {% if accounts %}
+  <div class="table-responsive"><table class="table table-hover align-middle">
+    <thead><tr><th>Código</th><th>Designação</th><th>Natureza</th><th>Classificação</th><th class="num">Saldo</th><th>Estado</th><th></th></tr></thead>
+    <tbody>
+    {% for a in accounts %}
+      {% set mv = balances.get(a.id) %}
+      <tr class="row-level-{{ [a.level, 3]|min }} {{ 'row-aggregate' if not a.allows_posting }}">
+        <td class="fw-semibold">{{ a.code }}</td>
+        <td>{{ a.name }}{% if not a.allows_posting %} <span class="badge text-bg-light border">agregação</span>{% endif %}</td>
+        <td>{{ a.type_label }}</td>
+        <td class="small text-muted">{{ categories.get(a.category or '', '—') }}</td>
+        <td class="num">{% if mv %}{% set bal = (mv[0] - mv[1]) if a.debit_nature else (mv[1] - mv[0]) %}<span class="{{ 'text-neg' if bal < 0 }}">{{ bal|money }}</span>{% else %}<span class="text-muted">—</span>{% endif %}</td>
+        <td>{% if a.is_active %}<span class="status status-posted">Activa</span>{% else %}<span class="status status-draft">Inactiva</span>{% endif %}</td>
+        <td class="text-end text-nowrap">
+          {% if a.allows_posting %}<a class="btn btn-sm btn-light" href="{{ url_for('accounting.ledger', account=a.id) }}" title="Razão"><i data-lucide="book-text"></i></a>{% endif %}
+          {% if current_user.can('accounting.accounts') %}
+          <a class="btn btn-sm btn-light" href="{{ url_for('accounting.account_form', account_id=a.id) }}" title="Editar"><i data-lucide="pencil"></i></a>
+          <form class="d-inline" method="post" action="{{ url_for('accounting.account_toggle', account_id=a.id) }}" data-confirm="{{ 'Desactivar' if a.is_active else 'Activar' }} a conta {{ a.code }}?">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn btn-sm btn-light" title="{{ 'Desactivar' if a.is_active else 'Activar' }}"><i data-lucide="{{ 'toggle-right' if a.is_active else 'toggle-left' }}"></i></button>
+          </form>{% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody></table></div>
+  <div class="px-3 py-2 border-top small text-muted">{{ accounts|length }} conta(s)</div>
+  {% else %}{{ empty('list-tree', 'Nenhuma conta encontrada.') }}{% endif %}
+</div>
+
+<div class="modal fade" id="import-modal" tabindex="-1" aria-hidden="true"><div class="modal-dialog"><div class="modal-content">
+  <form method="post" action="{{ url_for('accounting.accounts_import') }}" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="modal-header"><h5 class="modal-title">Importar plano de contas (CSV)</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body">
+      <p class="small text-muted">Colunas (separador <code>;</code> ou <code>,</code>, UTF-8): <code>codigo;designacao;natureza;classificacao;movimento</code>.
+        Natureza: asset, liability, equity, revenue, expense. Contas já existentes são ignoradas. Pode usar a exportação CSV como modelo.</p>
+      <input type="file" name="file" class="form-control" accept=".csv,text/csv" required>
+    </div>
+    <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-primary">Importar</button></div>
+  </form></div></div></div>
+{% endblock %}

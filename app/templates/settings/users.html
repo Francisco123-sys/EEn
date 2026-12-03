@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, empty %}
+{% block title %}Utilizadores{% endblock %}
+{% block content %}
+{% call page_head("Utilizadores", [("Administração", None), ("Utilizadores", None)]) %}
+  <a class="btn btn-primary" href="{{ url_for('admin.user_form') }}"><i data-lucide="user-plus"></i>Novo utilizador</a>
+{% endcall %}
+<div class="card">
+  <form class="filter-bar" method="get" data-autosubmit><input type="search" name="q" value="{{ q }}" class="form-control grow" placeholder="Pesquisar por nome ou email"></form>
+  {% if users %}
+  <div class="table-responsive"><table class="table table-hover align-middle">
+    <thead><tr><th>Nome</th><th>Email</th><th>Perfis</th><th>Empresa</th><th>2FA</th><th>Último acesso</th><th>Estado</th><th></th></tr></thead>
+    <tbody>{% for u in users %}
+      <tr><td><div class="d-flex align-items-center gap-2"><span class="fa-avatar" style="width:30px;height:30px;font-size:.7rem">{{ u.initials }}</span>{{ u.name }}</div></td>
+        <td class="small">{{ u.email }}</td><td class="small">{{ u.role_names }}</td><td class="small">{{ u.company.name if u.company else 'Todas' }}</td>
+        <td>{% if u.totp_enabled %}<i data-lucide="shield-check" class="text-success" style="width:18px"></i>{% else %}<i data-lucide="shield-off" class="text-muted" style="width:18px"></i>{% endif %}</td>
+        <td class="small">{{ u.last_login_at|datetime_pt }}</td>
+        <td>{% if u.is_active %}<span class="status status-posted">Activo</span>{% else %}<span class="status status-draft">Inactivo</span>{% endif %}</td>
+        <td class="text-end"><a class="btn btn-sm btn-light" href="{{ url_for('admin.user_form', user_id=u.id) }}"><i data-lucide="pencil"></i></a></td></tr>
+    {% endfor %}</tbody></table></div>
+  {% else %}{{ empty('users', 'Nenhum utilizador encontrado.') }}{% endif %}
+</div>
+{% endblock %}

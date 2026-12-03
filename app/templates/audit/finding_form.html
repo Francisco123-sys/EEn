@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, field %}
+{% block title %}Constatação{% endblock %}
+{% block content %}
+{{ page_head(finding.code ~ ' — ' ~ finding.title if finding else 'Nova constatação', [("Auditorias", url_for('audit.index')), (audit.code, url_for('audit.detail', audit_id=audit.id)), ("Constatação", None)], "Estrutura: critério (o que devia ser), condição (o que se encontrou), causa, consequência e recomendação.") }}
+<div class="card" style="max-width:1080px"><div class="card-body">
+  <form method="post" class="row g-3" novalidate>{{ form.hidden_tag() }}
+    {{ field(form.code, 'col-md-2') }}{{ field(form.title, 'col-md-7') }}{{ field(form.risk_level, 'col-md-3') }}
+    {{ field(form.criteria, 'col-md-6') }}{{ field(form.condition, 'col-md-6') }}{{ field(form.cause, 'col-md-6') }}{{ field(form.consequence, 'col-md-6') }}
+    {{ field(form.recommendation, 'col-12') }}{{ field(form.responsible, 'col-md-6') }}{{ field(form.due_date, 'col-md-6') }}
+    <div class="col-12 d-flex gap-2"><button class="btn btn-primary">Gravar</button><a class="btn btn-light" href="{{ url_for('audit.detail', audit_id=audit.id) }}">Cancelar</a></div>
+  </form>
+</div></div>
+{% endblock %}

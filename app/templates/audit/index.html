@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, kpi_card, badge, empty %}
+{% block title %}Auditorias{% endblock %}
+{% block content %}
+{% call page_head("Auditorias", [("Auditoria", None)], "Área independente dos auditores: planeamento, programas, papéis de trabalho, constatações, relatórios e pareceres.") %}
+  <a class="btn btn-outline-secondary" href="{{ url_for('audit.irregularities') }}"><i data-lucide="radar"></i>Irregularidades</a>
+  {% if current_user.can('audit.manage') %}<a class="btn btn-primary" href="{{ url_for('audit.audit_form') }}"><i data-lucide="plus"></i>Nova auditoria</a>{% endif %}
+{% endcall %}
+<div class="row g-3 mb-3">
+  <div class="col-sm-6 col-xl-3">{{ kpi_card('Constatações em aberto', stats.open_findings, 'clipboard-list', 'blue') }}</div>
+  <div class="col-sm-6 col-xl-3">{{ kpi_card('Recomendações atrasadas', stats.overdue, 'alarm-clock', 'red') }}</div>
+  <div class="col-sm-6 col-xl-3">{{ kpi_card('Constatações críticas', stats.critical, 'flame', 'orange') }}</div>
+  <div class="col-sm-6 col-xl-3">{{ kpi_card('Indícios por analisar', stats.irregularities, 'radar', 'slate', None, url_for('audit.irregularities')) }}</div>
+</div>
+<div class="card">
+  <form class="filter-bar" method="get" data-autosubmit>
+    <input type="search" name="q" value="{{ q }}" class="form-control grow" placeholder="Código ou título">
+    <select name="status" class="form-select"><option value="">Todos os estados</option>{% for k, v in statuses.items() %}<option value="{{ k }}" {{ 'selected' if k == status }}>{{ v }}</option>{% endfor %}</select>
+  </form>
+  {% if audits %}<div class="table-responsive"><table class="table table-hover align-middle">
+    <thead><tr><th>Código</th><th>Título</th><th>Tipo</th><th>Responsável</th><th>Período</th><th style="width:140px">Progresso</th><th>Constatações</th><th>Estado</th></tr></thead>
+    <tbody>{% for a in audits %}<tr><td class="fw-semibold"><a href="{{ url_for('audit.detail', audit_id=a.id) }}">{{ a.code }}</a></td><td>{{ a.title }}</td><td>{{ a.type_label }}</td>
+      <td class="small">{{ a.lead.name }}</td><td class="small">{{ a.start_date|date_pt }} – {{ a.end_date|date_pt }}</td>
+      <td><div class="progress" style="height:6px"><div class="progress-bar" style="width:{{ a.progress }}%"></div></div><span class="small text-muted">{{ a.progress }}%</span></td>
+      <td>{{ a.findings|length }}</td><td>{{ badge(a.status, a.status_label) }}</td></tr>{% endfor %}</tbody></table></div>
+  {% else %}{{ empty('clipboard-check', 'Nenhuma auditoria.') }}{% endif %}
+</div>
+{% endblock %}

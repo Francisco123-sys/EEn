@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, export_link, attachments, empty %}
+{% block title %}{{ partner.name }}{% endblock %}
+{% block content %}
+{% set is_client = kind == 'client' %}
+{% call page_head(partner.name, [(('Clientes' if is_client else 'Fornecedores'), url_for('finance.clients_list' if is_client else 'finance.suppliers_list')), (partner.code, None)], 'NUIT ' ~ (partner.nuit or '—')) %}
+  {{ export_link('finance.client_detail' if is_client else 'finance.supplier_detail', ('pdf','xlsx','csv')) }}
+  {% if current_user.can('finance.manage') %}
+  <a class="btn btn-outline-primary" href="{{ url_for('finance.clients_form' if is_client else 'finance.suppliers_form', obj_id=partner.id) }}"><i data-lucide="pencil"></i>Editar</a>
+  {% if is_client %}<a class="btn btn-primary" href="{{ url_for('finance.invoice_form', cliente=partner.id) }}"><i data-lucide="receipt-text"></i>Nova factura</a>{% endif %}
+  {% endif %}
+{% endcall %}
+<div class="row g-3">
+  <div class="col-xl-8">
+    <div class="card">
+      <div class="card-header d-flex justify-content-between">Extracto de conta corrente <span class="fw-bold {{ 'text-neg' if balance > 0 }}">Saldo: {{ balance|money }}</span></div>
+      {% if rows %}
+      <div class="table-responsive"><table class="table table-hover align-middle">
+        <thead><tr><th>Data</th><th>Documento</th><th>Tipo</th><th class="num">Débito</th><th class="num">Crédito</th><th class="num">Saldo</th></tr></thead>
+        <tbody>{% for r in rows %}<tr><td>{{ r.date|date_pt }}</td><td><a href="{{ r.link }}">{{ r.number }}</a></td><td>{{ r.label }}</td>
+          <td class="num">{{ r.debit|money(show_currency=False) if r.debit else '' }}</td><td class="num">{{ r.credit|money(show_currency=False) if r.credit else '' }}</td>
+          <td class="num fw-semibold">{{ r.balance|money(show_currency=False) }}</td></tr>{% endfor %}</tbody>
+      </table></div>
+      {% else %}{{ empty('file-text', 'Sem movimentos.') }}{% endif %}
+    </div>
+  </div>
+  <div class="col-xl-4">
+    <div class="card"><div class="card-header">Dados</div><div class="card-body small">
+      {% for label, value in [('Código', partner.code), ('Telefone', partner.phone), ('Email', partner.email), ('Endereço', partner.address), ('Dados bancários', partner.bank_details), ('Prazo de pagamento', partner.payment_terms_days ~ ' dias')] %}
+      <div class="d-flex justify-content-between gap-3 py-1 border-bottom"><span class="text-muted">{{ label }}</span><span class="text-end">{{ value or '—' }}</span></div>{% endfor %}
+      {% if is_client %}<div class="d-flex justify-content-between py-1"><span class="text-muted">Limite de crédito</span><span>{{ partner.credit_limit|money if partner.credit_limit else 'Sem limite' }}</span></div>
+        {% if partner.credit_limit and balance > partner.credit_limit %}<div class="alert alert-danger small mt-2 mb-0">Limite de crédito excedido.</div>{% endif %}{% endif %}
+      {% if partner.notes %}<div class="mt-2">{{ partner.notes }}</div>{% endif %}
+    </div></div>
+    {{ attachments(documents, kind, partner.id, current_user.can('finance.manage'), 'Contratos e documentos') }}
+  </div>
+</div>
+{% endblock %}

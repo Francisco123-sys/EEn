@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, export3 %}
+{% block title %}Balanço{% endblock %}
+{% block content %}
+{% call page_head('Balanço em ' ~ end|date_pt, [("Relatórios", url_for('reports.index')), ("Balanço", None)], "Activo não corrente: contas com classificação «Activos fixos». Passivo não corrente: empréstimos (43). Valores comparados com a mesma data do ano anterior.") %}{{ export3('reports.balance_sheet') }}{% endcall %}
+<div class="card">
+  {% set single = True %}{% include "reports/_period.html" %}
+  <div class="px-3 pt-3">{% if cur.balanced %}<span class="balance-pill balance-ok">Activo = Capital próprio + Passivo</span>{% else %}<span class="balance-pill balance-bad">Balanço desequilibrado</span>{% endif %}</div>
+  <div class="table-responsive"><table class="table align-middle">
+    <thead><tr><th>Rubrica</th><th class="num">{{ end|date_pt }}</th><th class="num">{{ prior|date_pt }}</th></tr></thead>
+    <tbody>
+    {% macro section(key, title) %}
+      <tr class="row-aggregate"><td colspan="3" class="fw-bold">{{ title }}</td></tr>
+      {% set pmap = dict(prev.sections[key]) %}
+      {% for k, v in cur.sections[key] %}<tr><td class="ps-4">{{ k[0] }} {{ k[1] }}</td><td class="num">{{ v|money(show_currency=False) }}</td><td class="num text-muted">{{ pmap.get(k, 0)|money(show_currency=False) }}</td></tr>{% endfor %}
+      {% if key == 'equity' %}<tr><td class="ps-4">Resultado do período (não apurado)</td><td class="num">{{ cur.unclosed_result|money(show_currency=False) }}</td><td class="num text-muted">{{ prev.unclosed_result|money(show_currency=False) }}</td></tr>{% endif %}
+      <tr><td class="ps-4 fw-semibold">Total {{ title|lower }}</td><td class="num fw-semibold">{{ cur.totals[key]|money(show_currency=False) }}</td><td class="num fw-semibold text-muted">{{ prev.totals[key]|money(show_currency=False) }}</td></tr>
+    {% endmacro %}
+    {{ section('nca', 'Activo não corrente') }}{{ section('ca', 'Activo corrente') }}
+    <tr class="table-primary"><td class="fw-bold">TOTAL DO ACTIVO</td><td class="num fw-bold">{{ cur.totals.assets|money }}</td><td class="num fw-bold">{{ prev.totals.assets|money }}</td></tr>
+    {{ section('equity', 'Capital próprio') }}{{ section('ncl', 'Passivo não corrente') }}{{ section('cl', 'Passivo corrente') }}
+    <tr class="table-primary"><td class="fw-bold">TOTAL DO CAPITAL PRÓPRIO E PASSIVO</td><td class="num fw-bold">{{ cur.totals.equity_liabilities|money }}</td><td class="num fw-bold">{{ prev.totals.equity_liabilities|money }}</td></tr>
+    </tbody>
+  </table></div>
+</div>
+{% endblock %}

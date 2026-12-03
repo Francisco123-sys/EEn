@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, export3 %}
+{% block title %}Demonstração de resultados{% endblock %}
+{% block content %}
+{% call page_head('Demonstração de resultados', [("Relatórios", url_for('reports.index')), ("Resultados", None)], start|date_pt ~ ' a ' ~ end|date_pt ~ ' · comparado com o período homólogo. Exclui o lançamento de apuramento anual.') %}{{ export3('reports.income_statement') }}{% endcall %}
+<div class="card">
+  {% include "reports/_period.html" %}
+  <div class="table-responsive"><table class="table align-middle">
+    <thead><tr><th>Rubrica</th><th class="num">Período</th><th class="num">Homólogo</th><th class="num">Variação</th></tr></thead>
+    <tbody>
+      {% for key, title, total_key in [('revenue', 'Rendimentos e ganhos', 'total_revenue'), ('expense', 'Gastos e perdas', 'total_expense')] %}
+      <tr class="row-aggregate"><td colspan="4" class="fw-bold">{{ title }}</td></tr>
+      {% set pmap = dict(prev[key]) %}
+      {% for k, v in cur[key] %}{% set p = pmap.get(k, 0) %}<tr><td class="ps-4">{{ k[0] }} {{ k[1] }}</td><td class="num">{{ v|money(show_currency=False) }}</td><td class="num text-muted">{{ p|money(show_currency=False) }}</td>
+        <td class="num small">{% if p %}{{ '%+.1f'|format(((v - p) * 100 / p)|float) }}%{% else %}—{% endif %}</td></tr>{% endfor %}
+      <tr><td class="ps-4 fw-semibold">Total</td><td class="num fw-semibold">{{ cur[total_key]|money(show_currency=False) }}</td><td class="num fw-semibold text-muted">{{ prev[total_key]|money(show_currency=False) }}</td><td></td></tr>
+      {% endfor %}
+      <tr><td>Resultado antes de impostos</td><td class="num">{{ cur.pre_tax|money(show_currency=False) }}</td><td class="num text-muted">{{ prev.pre_tax|money(show_currency=False) }}</td><td></td></tr>
+      <tr><td>Imposto sobre o rendimento (69)</td><td class="num">{{ cur.income_tax|money(show_currency=False) }}</td><td class="num text-muted">{{ prev.income_tax|money(show_currency=False) }}</td><td></td></tr>
+      <tr class="table-primary"><td class="fw-bold">RESULTADO LÍQUIDO</td><td class="num fw-bold {{ 'text-neg' if cur.net < 0 }}">{{ cur.net|money }}</td><td class="num fw-bold">{{ prev.net|money }}</td><td></td></tr>
+    </tbody>
+  </table></div>
+</div>
+{% endblock %}

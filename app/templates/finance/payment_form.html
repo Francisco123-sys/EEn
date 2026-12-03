@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head %}
+{% block title %}{{ 'Recebimento' if direction == 'in' else 'Pagamento' }}{% endblock %}
+{% block content %}
+{{ page_head(('Novo recebimento' if direction == 'in' else 'Novo pagamento') ~ ' sem documento', [("Pagamentos", url_for('finance.payments')), ("Novo", None)], "Para liquidar uma factura ou despesa, use o botão na respectiva página. Pagamentos sem despesa aprovada são sinalizados para análise.") }}
+<div class="card" style="max-width:820px"><div class="card-body">
+  <form method="post" class="row g-3">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="direccao" value="{{ direction }}">
+    <div class="col-md-6"><label class="form-label">{{ 'Cliente' if direction == 'in' else 'Fornecedor' }}</label>
+      <select name="partner_id" class="form-select" required>{% for pid, name in partners %}<option value="{{ pid }}">{{ name }}</option>{% endfor %}</select></div>
+    <div class="col-md-3"><label class="form-label">Data</label><input type="date" name="date" class="form-control" value="{{ today.isoformat() }}"></div>
+    <div class="col-md-3"><label class="form-label">Valor</label><input name="amount" class="form-control text-end" inputmode="decimal" required></div>
+    <div class="col-md-6"><label class="form-label">Meio</label><select name="method" class="form-select">{% for k, v in methods.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
+    <div class="col-md-6"><label class="form-label">Conta de tesouraria</label><select name="bank_account_id" class="form-select">{% for bid, name in banks %}<option value="{{ bid }}">{{ name }}</option>{% endfor %}</select></div>
+    <div class="col-md-6"><label class="form-label">Referência</label><input name="reference" class="form-control" maxlength="100"></div>
+    <div class="col-md-6"><label class="form-label">Notas</label><input name="notes" class="form-control" maxlength="300"></div>
+    <div class="col-12 d-flex gap-2"><button class="btn btn-primary"><i data-lucide="save"></i>Registar</button><a class="btn btn-light" href="{{ url_for('finance.payments') }}">Cancelar</a></div>
+  </form>
+</div></div>
+{% endblock %}

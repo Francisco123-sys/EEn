@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, empty %}
+{% block title %}Contagem física{% endblock %}
+{% block content %}
+{{ page_head('Contagem física', [("Stock", url_for('stock.index')), ("Contagem", None)], 'Preencha apenas os produtos contados. As diferenças são contabilizadas como perdas ou ganhos.') }}
+<div class="card">
+  {% if products %}
+  <form method="post" data-confirm="Registar o inventário? As diferenças geram lançamentos contabilísticos.">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="card-body row g-2"><div class="col-md-3"><label class="form-label" for="date">Data da contagem</label><input id="date" type="date" name="date" class="form-control" value="{{ today.isoformat() }}"></div>
+      <div class="col-md-9"><label class="form-label" for="notes">Observações</label><input id="notes" name="notes" class="form-control" maxlength="300" placeholder="Contagem física"></div></div>
+    <div class="table-responsive"><table class="table table-sm align-middle">
+      <thead><tr><th>SKU</th><th>Produto</th><th class="num">No sistema</th><th style="width:160px">Contado</th></tr></thead>
+      <tbody>{% for p in products %}<tr><td>{{ p.sku }}</td><td>{{ p.name }}</td><td class="num">{{ p.quantity_label }}</td>
+        <td><input name="count_{{ p.id }}" class="form-control form-control-sm text-end" inputmode="decimal" aria-label="Quantidade contada de {{ p.name }}"></td></tr>{% endfor %}</tbody></table></div>
+    <div class="card-body border-top text-end"><button class="btn btn-primary"><i data-lucide="save"></i>Registar inventário</button></div>
+  </form>
+  {% else %}{{ empty('package', 'Não há produtos activos.') }}{% endif %}
+</div>
+{% endblock %}

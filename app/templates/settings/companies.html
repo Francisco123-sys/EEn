@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, empty %}
+{% block title %}Empresas{% endblock %}
+{% block content %}
+{% call page_head("Empresas", [("Administração", None), ("Empresas", None)], "Cada empresa tem dados financeiros, utilizadores e permissões isolados.") %}
+  <a class="btn btn-primary" href="{{ url_for('admin.company_form') }}"><i data-lucide="plus"></i>Nova empresa</a>
+{% endcall %}
+<div class="card">
+  <form class="filter-bar" method="get" data-autosubmit><input type="search" name="q" value="{{ q }}" class="form-control grow" placeholder="Pesquisar por nome ou NUIT"></form>
+  {% if companies %}
+  <div class="table-responsive"><table class="table table-hover align-middle">
+    <thead><tr><th>Empresa</th><th>NUIT</th><th>Actividade</th><th>Moeda</th><th>Estado</th><th></th></tr></thead>
+    <tbody>{% for c in companies %}
+      <tr><td class="fw-semibold">{{ c.name }} {% if c.is_demo %}<span class="badge text-bg-warning">DEMO</span>{% endif %}</td><td>{{ c.nuit }}</td>
+        <td class="small">{{ c.activity or '—' }}</td><td>{{ c.currency }}</td>
+        <td>{% if c.is_active %}<span class="status status-posted">Activa</span>{% else %}<span class="status status-draft">Inactiva</span>{% endif %}</td>
+        <td class="text-end text-nowrap">
+          {% if c.is_active and current_user.is_superadmin %}
+          <form class="d-inline" method="post" action="{{ url_for('admin.company_switch', company_id=c.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn btn-sm btn-light" title="Trabalhar nesta empresa"><i data-lucide="log-in"></i></button></form>{% endif %}
+          <a class="btn btn-sm btn-light" href="{{ url_for('admin.company_form', company_id=c.id) }}" title="Editar"><i data-lucide="pencil"></i></a>
+          <form class="d-inline" method="post" action="{{ url_for('admin.company_toggle', company_id=c.id) }}" data-confirm="{{ 'Desactivar' if c.is_active else 'Activar' }} a empresa {{ c.name }}?">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-light" title="Activar/desactivar"><i data-lucide="power"></i></button></form>
+        </td></tr>{% endfor %}
+    </tbody></table></div>
+  {% else %}{{ empty('building', 'Nenhuma empresa registada.') }}{% endif %}
+</div>
+{% endblock %}

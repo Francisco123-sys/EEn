@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, kpi_card, badge, empty %}
+{% block title %}Activos fixos{% endblock %}
+{% block content %}
+{% call page_head("Gestão patrimonial", [("Activos fixos", None)], "Depreciação mensal calculada pelo método configurado em cada activo; meses em falta são recuperados no cálculo seguinte.") %}
+  <a class="btn btn-outline-secondary" href="{{ url_for('assets.assets_list') }}"><i data-lucide="list"></i>Lista e exportação</a>
+  {% if current_user.can('assets.manage') %}
+  <form method="post" action="{{ url_for('assets.run') }}" class="d-flex gap-2" data-confirm="Calcular e contabilizar as depreciações até ao período indicado?">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <select name="month" class="form-select" style="width:auto">{% for m in range(1, 13) %}<option value="{{ m }}" {{ 'selected' if m == today.month }}>{{ '%02d'|format(m) }}</option>{% endfor %}</select>
+    <input type="number" name="year" class="form-control" style="width:100px" value="{{ today.year }}">
+    <button class="btn btn-outline-primary text-nowrap"><i data-lucide="calculator"></i>Calcular depreciações</button></form>
+  <a class="btn btn-primary" href="{{ url_for('assets.assets_form') }}"><i data-lucide="plus"></i>Novo activo</a>{% endif %}
+{% endcall %}
+<div class="row g-3 mb-3">
+  <div class="col-md-4">{{ kpi_card('Valor de aquisição', totals[0]|money, 'building-2', 'blue') }}</div>
+  <div class="col-md-4">{{ kpi_card('Depreciação acumulada', totals[1]|money, 'trending-down', 'orange') }}</div>
+  <div class="col-md-4">{{ kpi_card('Valor contabilístico líquido', totals[2]|money, 'scale', 'green') }}</div>
+</div>
+<div class="row g-3">
+  <div class="col-xl-8"><div class="card">
+    {% if assets %}<div class="table-responsive"><table class="table table-hover align-middle">
+      <thead><tr><th>Código</th><th>Activo</th><th>Categoria</th><th class="num">Aquisição</th><th class="num">Líquido</th><th style="width:140px">Depreciado</th><th>Estado</th></tr></thead>
+      <tbody>{% for a in assets %}<tr><td class="fw-semibold"><a href="{{ url_for('assets.detail', obj_id=a.id) }}">{{ a.code }}</a></td><td>{{ a.name }}<div class="small text-muted">{{ a.location or '' }}</div></td><td>{{ a.category }}</td>
+        <td class="num">{{ a.acquisition_value|money(show_currency=False) }}</td><td class="num">{{ a.net_book_value|money(show_currency=False) }}</td>
+        <td><div class="progress" style="height:6px"><div class="progress-bar" style="width:{{ a.depreciated_pct }}%"></div></div><span class="small text-muted">{{ a.depreciated_pct }}%</span></td>
+        <td>{{ badge(a.status, a.status_label) }}</td></tr>{% endfor %}</tbody></table></div>
+    {% else %}{{ empty('building-2', 'Sem activos registados.') }}{% endif %}
+  </div></div>
+  <div class="col-xl-4">
+    <div class="card"><div class="card-header">Por categoria</div><ul class="list-group list-group-flush small">
+      {% for cat, v in by_cat.items() %}<li class="list-group-item d-flex justify-content-between" style="background:transparent"><span>{{ cat }}</span><span>{{ v[1]|money }}<span class="text-muted"> / {{ v[0]|money(show_currency=False) }}</span></span></li>{% else %}<li class="list-group-item small text-muted">—</li>{% endfor %}</ul></div>
+    <div class="card mt-3"><div class="card-header">Contabilizações de depreciação</div><ul class="list-group list-group-flush small">
+      {% for e in runs %}<li class="list-group-item d-flex justify-content-between" style="background:transparent"><a href="{{ url_for('accounting.entry_detail', entry_id=e.id) }}">{{ e.reference }}</a><span>{{ e.date|date_pt }}</span><span>{{ e.total_debit|money }}</span></li>{% else %}<li class="list-group-item small text-muted" style="background:transparent">Ainda não calculadas.</li>{% endfor %}</ul></div>
+  </div>
+</div>
+{% endblock %}

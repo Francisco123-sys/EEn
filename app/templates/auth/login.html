@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Iniciar sessão{% endblock %}
+{% block body %}
+<div class="auth-wrap">
+  <section class="auth-hero">
+    <div class="d-flex align-items-center gap-2 fw-bold text-white"><span class="fa-brand-mark"><i data-lucide="shield-check"></i></span> FINANCE PRO</div>
+    <div>
+      <h2>Contabilidade, finanças e auditoria num só sistema.</h2>
+      <div class="auth-feature"><i data-lucide="scale"></i><span>Partidas dobradas com validação de equilíbrio, fluxo de aprovação e estornos documentados.</span></div>
+      <div class="auth-feature"><i data-lucide="lock-keyhole"></i><span>Segregação de funções, dois factores e registo de actividades inalterável.</span></div>
+      <div class="auth-feature"><i data-lucide="building-2"></i><span>Várias empresas com dados totalmente isolados. Configurado para Moçambique (MZN, NUIT).</span></div>
+    </div>
+    <div class="small text-secondary">Africa/Maputo · Português de Moçambique</div>
+  </section>
+  <section class="auth-form">
+    <div class="auth-card">
+      <h1 class="h3 fw-bold mb-1">Iniciar sessão</h1>
+      <p class="text-muted mb-4">Introduza as suas credenciais de acesso.</p>
+      <form method="post" novalidate>
+        {{ form.hidden_tag() }}
+        <div class="mb-3">
+          {{ form.email.label(class="form-label") }}
+          {{ form.email(class="form-control form-control-lg" + (" is-invalid" if form.email.errors else ""), autocomplete="username", autofocus=true) }}
+          {% for e in form.email.errors %}<div class="invalid-feedback">{{ e }}</div>{% endfor %}
+        </div>
+        <div class="mb-3">
+          {{ form.password.label(class="form-label") }}
+          {{ form.password(class="form-control form-control-lg" + (" is-invalid" if form.password.errors else ""), autocomplete="current-password") }}
+          {% for e in form.password.errors %}<div class="invalid-feedback">{{ e }}</div>{% endfor %}
+        </div>
+        <div class="form-check mb-4">{{ form.remember(class="form-check-input") }} {{ form.remember.label(class="form-check-label small") }}</div>
+        <button class="btn btn-primary btn-lg w-100" type="submit"><i data-lucide="log-in"></i>Entrar</button>
+      </form>
+      <p class="small mt-3 mb-0"><a href="{{ url_for('auth.forgot_password') }}">Esqueceu-se da palavra-passe?</a></p>
+      <p class="small text-muted mt-4 mb-0">Após {{ config.LOGIN_MAX_ATTEMPTS }} tentativas falhadas o acesso fica bloqueado durante {{ config.LOGIN_LOCK_MINUTES }} minutos.</p>
+    </div>
+  </section>
+</div>
+{% endblock %}

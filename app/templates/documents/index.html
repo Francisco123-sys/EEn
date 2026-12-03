@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, pagination, empty %}
+{% block title %}Documentos{% endblock %}
+{% block content %}
+{% call page_head("Gestão documental", [("Documentos", None)], "Facturas, recibos, extractos, contratos, declarações e evidências. Cada nova versão preserva as anteriores.") %}
+  {% if current_user.can('documents.manage') %}<button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#upload-modal"><i data-lucide="upload"></i>Carregar</button>{% endif %}
+{% endcall %}
+<div class="card">
+  <form class="filter-bar" method="get" data-autosubmit>
+    <input type="search" name="q" value="{{ q }}" class="form-control grow" placeholder="Título, ficheiro ou descrição">
+    <select name="categoria" class="form-select"><option value="">Todas as categorias</option>{% for c in categories %}<option {{ 'selected' if c == category }}>{{ c }}</option>{% endfor %}</select>
+  </form>
+  {% if page.items %}
+  <div class="table-responsive"><table class="table table-hover align-middle">
+    <thead><tr><th>Título</th><th>Categoria</th><th>Associado a</th><th>Versão</th><th>Tamanho</th><th>Carregado</th><th></th></tr></thead>
+    <tbody>{% for d in page.items %}{% set link = entity_link(d) %}
+      <tr><td class="fw-semibold"><a href="{{ url_for('documents.detail', doc_id=d.id) }}">{{ d.title }}</a><div class="small text-muted">{{ d.filename }}</div></td>
+        <td>{{ d.category }}</td><td class="small">{% if link %}<a href="{{ link }}">{{ d.entity_type|replace('_', ' ') }} #{{ d.entity_id }}</a>{% else %}—{% endif %}</td>
+        <td>v{{ d.version }}</td><td class="small">{{ d.size_label }}</td><td class="small">{{ d.uploaded_by.name }}<br><span class="text-muted">{{ d.created_at|datetime_pt }}</span></td>
+        <td class="text-end"><a class="btn btn-sm btn-light" target="_blank" rel="noopener" href="{{ url_for('documents.file', doc_id=d.id) }}"><i data-lucide="external-link"></i></a></td></tr>
+    {% endfor %}</tbody></table></div>
+  {{ pagination(page, 'documents.index') }}
+  {% else %}{{ empty('folder-open', 'Nenhum documento encontrado.') }}{% endif %}
+</div>
+<div class="modal fade" id="upload-modal" tabindex="-1" aria-hidden="true"><div class="modal-dialog"><div class="modal-content">
+  <form method="post" action="{{ url_for('documents.upload') }}" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="next" value="{{ url_for('documents.index') }}">
+    <div class="modal-header"><h5 class="modal-title">Carregar documento</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body row g-3">
+      <div class="col-12"><input type="file" name="file" class="form-control" required accept=".pdf,.png,.jpg,.jpeg,.xlsx,.docx,.csv,.txt"><div class="form-text">PDF, imagens, XLSX, DOCX, CSV ou TXT até 10 MB. O conteúdo é verificado.</div></div>
+      <div class="col-12"><label class="form-label">Título</label><input name="title" class="form-control" maxlength="200"></div>
+      <div class="col-6"><label class="form-label">Categoria</label><select name="category" class="form-select">{% for c in categories %}<option>{{ c }}</option>{% endfor %}</select></div>
+      <div class="col-6"><label class="form-label">Descrição</label><input name="description" class="form-control" maxlength="500"></div>
+    </div>
+    <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-primary">Carregar</button></div>
+  </form></div></div></div>
+{% endblock %}

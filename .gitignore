@@ -1,0 +1,26 @@
+# Segredos e dados locais — nunca publicar
+.env
+.env.*
+!.env.example
+instance/
+*.db
+*.sqlite3
+uploads/
+backups/
+*.dump
+*.sql.gz
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+
+# IDE / SO
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, field %}
+{% block title %}{{ cfg.title }}{% endblock %}
+{% block content %}
+{{ page_head(('Editar ' if obj else 'Novo(a) ') ~ cfg.title|lower, [(cfg.title_plural, url_for(list_ep)), ('Editar' if obj else 'Novo', None)], cfg.help_text) }}
+<div class="card" style="max-width:980px"><div class="card-body">
+  <form method="post" class="row g-3" novalidate>
+    {{ form.hidden_tag() }}
+    {% for f in form if f.type not in ('CSRFTokenField', 'HiddenField') %}
+      {{ field(f, 'col-12' if f.type == 'TextAreaField' else 'col-md-6', f.description or None) }}
+    {% endfor %}
+    <div class="col-12 d-flex gap-2"><button class="btn btn-primary"><i data-lucide="save"></i>Gravar</button>
+      <a class="btn btn-light" href="{{ url_for(list_ep) }}">Cancelar</a></div>
+  </form>
+</div></div>
+{% endblock %}

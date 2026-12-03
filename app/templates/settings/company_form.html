@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, field %}
+{% block title %}{{ company.name if company else 'Nova empresa' }}{% endblock %}
+{% block content %}
+{{ page_head(company.name if company else 'Nova empresa', [("Empresas", url_for('admin.companies')), ("Editar" if company else "Nova", None)]) }}
+<form method="post" novalidate>
+  {{ form.hidden_tag() }}
+  <div class="card mb-3"><div class="card-header">Identificação</div><div class="card-body row g-3">
+    {{ field(form.name, 'col-md-8') }}{{ field(form.nuit, 'col-md-4') }}
+    {{ field(form.trade_name, 'col-md-6') }}{{ field(form.province, 'col-md-3') }}{{ field(form.city, 'col-md-3') }}
+    {{ field(form.activity, 'col-md-6') }}{{ field(form.legal_representative, 'col-md-6') }}
+    {{ field(form.address, 'col-md-6') }}{{ field(form.phone, 'col-md-3') }}{{ field(form.email, 'col-md-3') }}
+  </div></div>
+  <div class="card mb-3"><div class="card-header">Dados financeiros e fiscais</div><div class="card-body row g-3">
+    {{ field(form.share_capital, 'col-md-4') }}{{ field(form.currency, 'col-md-4') }}{{ field(form.fiscal_year_start_month, 'col-md-4') }}
+    {{ field(form.tax_regime, 'col-md-6', 'Regime a confirmar com o contabilista certificado.') }}
+    {{ field(form.bank_details, 'col-12') }}
+    {% if not company %}{{ field(form.install_chart, 'col-12', 'Plano de contas de partida inspirado no PGC-NIRF; deve ser revisto antes de uso real.') }}{% endif %}
+  </div></div>
+  <div class="d-flex gap-2"><button class="btn btn-primary"><i data-lucide="save"></i>Gravar</button><a class="btn btn-light" href="{{ url_for('admin.companies') }}">Cancelar</a></div>
+</form>
+{% endblock %}

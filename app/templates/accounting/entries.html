@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, export_link, status, pagination, empty %}
+{% block title %}Lançamentos{% endblock %}
+{% block content %}
+{% call page_head("Lançamentos contabilísticos", [("Contabilidade", None), ("Lançamentos", None)]) %}
+  {{ export_link('accounting.entries') }}
+  {% if current_user.can('accounting.create') %}<a class="btn btn-primary" href="{{ url_for('accounting.entry_form') }}"><i data-lucide="plus"></i>Novo lançamento</a>{% endif %}
+{% endcall %}
+<ul class="nav nav-pills gap-1 mb-3 small">
+  <li class="nav-item"><a class="nav-link {{ 'active' if not status }}" href="{{ url_for('accounting.entries', q=q or None) }}">Todos <span class="badge text-bg-light">{{ counts.values()|sum }}</span></a></li>
+  {% for k, v in statuses.items() %}
+  <li class="nav-item"><a class="nav-link {{ 'active' if status == k }}" href="{{ url_for('accounting.entries', status=k, q=q or None) }}">{{ v }} <span class="badge text-bg-light">{{ counts.get(k, 0) }}</span></a></li>
+  {% endfor %}
+</ul>
+<div class="card">
+  <form class="filter-bar" method="get" data-autosubmit>
+    <input type="hidden" name="status" value="{{ status }}">
+    <input type="search" name="q" value="{{ q }}" class="form-control grow" placeholder="Referência, descrição ou documento">
+    <label class="small text-muted">De</label><input type="date" name="start" value="{{ start.isoformat() if start }}" class="form-control">
+    <label class="small text-muted">a</label><input type="date" name="end" value="{{ end.isoformat() if end }}" class="form-control">
+  </form>
+  {% if page.items %}
+  <div class="table-responsive"><table class="table table-hover align-middle">
+    <thead><tr><th>Referência</th><th>Data</th><th>Descrição</th><th>Documento</th><th class="num">Débito</th><th class="num">Crédito</th><th>Estado</th><th>Criado por</th></tr></thead>
+    <tbody>{% for e in page.items %}
+      <tr>
+        <td class="fw-semibold"><a href="{{ url_for('accounting.entry_detail', entry_id=e.id) }}">{{ e.reference }}</a></td>
+        <td>{{ e.date|date_pt }}</td>
+        <td class="text-truncate" style="max-width:340px">{{ e.description }}</td>
+        <td class="small">{{ e.document_ref or '—' }}{% if not e.document_ref and e.status in ['posted','approved','pending'] %} <i data-lucide="alert-triangle" class="text-warning" style="width:14px" title="Sem documento comprovativo"></i>{% endif %}</td>
+        <td class="num">{{ e.total_debit|money(show_currency=False) }}</td>
+        <td class="num">{{ e.total_credit|money(show_currency=False) }}</td>
+        <td>{{ status(e) }}</td>
+        <td class="small text-muted">{{ e.created_by.name }}</td>
+      </tr>{% endfor %}
+    </tbody></table></div>
+  {{ pagination(page, 'accounting.entries') }}
+  {% else %}{{ empty('book-open-check', 'Nenhum lançamento corresponde aos filtros.') }}{% endif %}
+</div>
+{% endblock %}

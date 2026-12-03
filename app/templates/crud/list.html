@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, export_link, cell, pagination, empty %}
+{% block title %}{{ cfg.title_plural }}{% endblock %}
+{% block content %}
+{% call page_head(cfg.title_plural, [(cfg.section, None), (cfg.title_plural, None)], cfg.help_text) %}
+  {{ export_link(list_ep, ('pdf','xlsx','csv')) }}
+  {% if current_user.can(cfg.manage_perm) %}<a class="btn btn-primary" href="{{ url_for(form_ep) }}"><i data-lucide="plus"></i>Novo</a>{% endif %}
+{% endcall %}
+<div class="card">
+  <form class="filter-bar" method="get" data-autosubmit>
+    <input type="search" name="q" value="{{ q }}" class="form-control grow" placeholder="Pesquisar…">
+    {% if has_active %}
+    <select name="estado" class="form-select"><option value="">Todos</option><option value="activos" {{ 'selected' if status == 'activos' }}>Activos</option><option value="inactivos" {{ 'selected' if status == 'inactivos' }}>Inactivos</option></select>
+    {% endif %}
+  </form>
+  {% if rows %}
+  <div class="table-responsive"><table class="table table-hover align-middle">
+    <thead><tr>{% for c in cfg.columns %}<th class="{{ 'num' if c|length > 2 and c[2] == 'money' }}">{{ c[0] }}</th>{% endfor %}<th></th></tr></thead>
+    <tbody>{% for obj, cells in rows %}
+      <tr>{% for value, fmt in cells %}
+        <td class="{{ 'num' if fmt == 'money' }} {{ 'fw-semibold' if loop.first }}">
+          {% if loop.first and detail_ep %}<a href="{{ url_for(detail_ep, obj_id=obj.id) }}">{{ cell(value, fmt) }}</a>{% else %}{{ cell(value, fmt) }}{% endif %}</td>
+      {% endfor %}
+        <td class="text-end text-nowrap">
+          {% if detail_ep %}<a class="btn btn-sm btn-light" href="{{ url_for(detail_ep, obj_id=obj.id) }}" title="Ver"><i data-lucide="eye"></i></a>{% endif %}
+          {% if current_user.can(cfg.manage_perm) %}<a class="btn btn-sm btn-light" href="{{ url_for(form_ep, obj_id=obj.id) }}" title="Editar"><i data-lucide="pencil"></i></a>{% endif %}
+        </td></tr>
+    {% endfor %}</tbody></table></div>
+  {{ pagination(page, list_ep) }}
+  {% else %}{{ empty(cfg.icon, 'Nenhum registo encontrado.') }}{% endif %}
+</div>
+{% endblock %}

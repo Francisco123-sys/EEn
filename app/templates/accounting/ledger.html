@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, export_link, empty %}
+{% block title %}Razão{% endblock %}
+{% block content %}
+{% call page_head("Razão" ~ (" — " ~ account.code ~ " " ~ account.name if account else ""), [("Contabilidade", None), ("Razão", None)], "Movimentos contabilizados e saldo acumulado na natureza da conta.") %}
+  {% if account %}{{ export_link('accounting.ledger') }}{% endif %}
+{% endcall %}
+<div class="card">
+  <form class="filter-bar" method="get" data-autosubmit>
+    <select name="account" class="form-select grow" aria-label="Conta">
+      <option value="">Seleccione a conta…</option>
+      {% for a in accounts %}<option value="{{ a.id }}" {{ 'selected' if account and a.id == account.id }}>{{ a.code }} — {{ a.name }}</option>{% endfor %}
+    </select>
+    <label class="small text-muted">De</label><input type="date" name="start" class="form-control" value="{{ start.isoformat() }}">
+    <label class="small text-muted">a</label><input type="date" name="end" class="form-control" value="{{ end.isoformat() }}">
+  </form>
+  {% if account %}
+    {% set opening, rows, total_d, total_c, closing = data %}
+    <div class="table-responsive"><table class="table table-hover align-middle">
+      <thead><tr><th>Data</th><th>Referência</th><th>Descrição</th><th class="num">Débito</th><th class="num">Crédito</th><th class="num">Saldo</th></tr></thead>
+      <tbody>
+        <tr class="row-aggregate"><td colspan="5" class="fw-semibold">Saldo inicial a {{ start|date_pt }}</td><td class="num fw-semibold">{{ opening|money }}</td></tr>
+        {% for l, bal in rows %}
+        <tr><td>{{ l.entry.date|date_pt }}</td><td><a href="{{ url_for('accounting.entry_detail', entry_id=l.entry.id) }}">{{ l.entry.reference }}</a></td>
+          <td class="small">{{ l.description or l.entry.description }}</td>
+          <td class="num">{{ l.debit|money(show_currency=False) if l.debit else '' }}</td><td class="num">{{ l.credit|money(show_currency=False) if l.credit else '' }}</td>
+          <td class="num {{ 'text-neg' if bal < 0 }}">{{ bal|money(show_currency=False) }}</td></tr>
+        {% endfor %}
+      </tbody>
+      <tfoot><tr><td colspan="3" class="text-end">Movimentos do período · saldo final</td><td class="num">{{ total_d|money(show_currency=False) }}</td><td class="num">{{ total_c|money(show_currency=False) }}</td><td class="num">{{ closing|money }}</td></tr></tfoot>
+    </table></div>
+    {% if not rows %}<div class="px-3 py-2 small text-muted">Sem movimentos no período.</div>{% endif %}
+  {% else %}{{ empty('book-text', 'Seleccione uma conta de movimento para ver o razão.') }}{% endif %}
+</div>
+{% endblock %}

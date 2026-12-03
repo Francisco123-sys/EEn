@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, export3, empty %}
+{% block title %}Relatório de {{ 'despesas' if kind == 'expense' else 'receitas' }}{% endblock %}
+{% block content %}
+{% call page_head('Relatório de ' ~ ('despesas' if kind == 'expense' else 'receitas'), [("Relatórios", url_for('reports.index')), ('Despesas' if kind == 'expense' else 'Receitas', None)], start|date_pt ~ ' a ' ~ end|date_pt) %}
+  <div class="btn-group"><a class="btn btn-outline-secondary {{ 'active' if kind == 'revenue' }}" href="{{ url_for('reports.revenue_expense', start=start.isoformat(), end=end.isoformat()) }}">Receitas</a>
+    <a class="btn btn-outline-secondary {{ 'active' if kind == 'expense' }}" href="{{ url_for('reports.revenue_expense', tipo='despesas', start=start.isoformat(), end=end.isoformat()) }}">Despesas</a></div>
+  {{ export3('reports.revenue_expense') }}
+{% endcall %}
+<div class="card">
+  {% set extra = {'tipo': 'despesas'} if kind == 'expense' else {} %}{% include "reports/_period.html" %}
+  {% if rows %}<div class="table-responsive"><table class="table table-hover align-middle">
+    <thead><tr><th>Conta</th><th class="num">Período</th><th class="num">Homólogo</th><th style="width:200px">% do total</th></tr></thead>
+    <tbody>{% for a, v, p in rows %}{% set pct = (v * 100 / total)|float if total else 0 %}<tr><td><a href="{{ url_for('accounting.ledger', account=a.id, start=start.isoformat(), end=end.isoformat()) }}">{{ a.code }}</a> {{ a.name }}</td>
+      <td class="num">{{ v|money(show_currency=False) }}</td><td class="num text-muted">{{ p|money(show_currency=False) }}</td>
+      <td><div class="progress" style="height:6px"><div class="progress-bar" style="width:{{ [pct, 0]|max }}%"></div></div><span class="small text-muted">{{ '%.1f'|format(pct) }}%</span></td></tr>{% endfor %}</tbody>
+    <tfoot><tr><td>Total</td><td class="num">{{ total|money }}</td><td></td><td></td></tr></tfoot>
+  </table></div>{% else %}{{ empty('file-bar-chart', 'Sem movimentos no período.') }}{% endif %}
+</div>
+{% endblock %}

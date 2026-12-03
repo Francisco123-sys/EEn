@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, field %}
+{% block title %}{{ risk.code if risk else 'Novo risco' }}{% endblock %}
+{% block content %}
+{{ page_head(risk.code ~ ' — ' ~ risk.title if risk else 'Novo risco', [("Matriz de riscos", url_for('risks.index')), ("Editar" if risk else "Novo", None)]) }}
+<form method="post" novalidate>
+  {{ form.hidden_tag() }}
+  <div class="card mb-3"><div class="card-header">Identificação</div><div class="card-body row g-3">
+    {{ field(form.code, 'col-md-2') }}{{ field(form.title, 'col-md-7') }}{{ field(form.category, 'col-md-3') }}
+    {{ field(form.description, 'col-12') }}{{ field(form.cause, 'col-md-6') }}{{ field(form.consequence, 'col-md-6') }}
+  </div></div>
+  <div class="card mb-3"><div class="card-header d-flex justify-content-between align-items-center">Avaliação (1–5)
+    <span class="small fw-normal">Inerente <span id="inh" class="band">—</span> · Residual <span id="res" class="band">—</span><span id="score-preview"></span></span></div>
+    <div class="card-body row g-3">
+    {{ field(form.probability, 'col-6 col-md-3') }}{{ field(form.impact, 'col-6 col-md-3') }}
+    {{ field(form.residual_probability, 'col-6 col-md-3') }}{{ field(form.residual_impact, 'col-6 col-md-3') }}
+    {{ field(form.existing_controls, 'col-12') }}
+  </div></div>
+  <div class="card mb-3"><div class="card-header">Tratamento</div><div class="card-body row g-3">
+    {{ field(form.owner, 'col-md-4') }}{{ field(form.due_date, 'col-md-4') }}{{ field(form.status, 'col-md-4') }}
+    {{ field(form.mitigation_plan, 'col-12') }}
+  </div></div>
+  <div class="d-flex gap-2"><button class="btn btn-primary"><i data-lucide="save"></i>Gravar</button><a class="btn btn-light" href="{{ url_for('risks.index') }}">Cancelar</a></div>
+</form>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/risks.js') }}"></script>{% endblock %}

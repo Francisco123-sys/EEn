@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head %}
+{% block title %}Períodos contabilísticos{% endblock %}
+{% block content %}
+{% call page_head("Períodos contabilísticos " ~ year, [("Contabilidade", None), ("Períodos", None)], "Um período encerrado bloqueia a criação, alteração e contabilização de lançamentos com datas nesse mês.") %}
+  <a class="btn btn-outline-secondary" href="{{ url_for('accounting.periods', year=year - 1) }}"><i data-lucide="chevron-left"></i>{{ year - 1 }}</a>
+  <a class="btn btn-outline-secondary" href="{{ url_for('accounting.periods', year=year + 1) }}">{{ year + 1 }}<i data-lucide="chevron-right"></i></a>
+{% endcall %}
+<div class="row g-3">
+  {% for m in range(1, 13) %}
+  {% set p = existing.get(m) %}
+  {% set n_pending = pending.get(p.id, 0) if p else 0 %}
+  <div class="col-sm-6 col-lg-4 col-xxl-3"><div class="card h-100">
+    <div class="card-body">
+      <div class="d-flex justify-content-between align-items-start">
+        <div><div class="fw-bold fs-5">{{ ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'][m-1] }}</div>
+          <div class="small text-muted">{{ '%02d'|format(m) }}/{{ year }}</div></div>
+        {% if p and p.is_closed %}<span class="status status-reversed"><i data-lucide="lock" style="width:12px"></i>Encerrado</span>
+        {% elif p %}<span class="status status-posted">Aberto</span>{% else %}<span class="status status-draft">Sem movimentos</span>{% endif %}
+      </div>
+      {% if p and p.is_closed %}<div class="small text-muted mt-2">Encerrado por {{ p.closed_by.name if p.closed_by else '—' }} em {{ p.closed_at|datetime_pt }}</div>{% endif %}
+      {% if n_pending %}<div class="small text-warning mt-2"><i data-lucide="alert-triangle" style="width:14px"></i> {{ n_pending }} lançamento(s) por contabilizar</div>{% endif %}
+    </div>
+    {% if current_user.can('accounting.periods') %}
+    <div class="card-body border-top pt-2 pb-3">
+      {% if p and p.is_closed %}
+        <button class="btn btn-sm btn-outline-secondary w-100" data-bs-toggle="modal" data-bs-target="#reopen-{{ m }}"><i data-lucide="lock-open"></i>Reabrir</button>
+        <div class="modal fade" id="reopen-{{ m }}" tabindex="-1" aria-hidden="true"><div class="modal-dialog"><div class="modal-content">
+          <form method="post" action="{{ url_for('accounting.period_action', year=year, month=m, action='reabrir') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="modal-header"><h5 class="modal-title">Reabrir {{ '%02d'|format(m) }}/{{ year }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body"><p class="small text-muted">A reabertura fica registada no audit trail e é sinalizada para os auditores.</p>
+              <label class="form-label" for="r{{ m }}">Justificação</label><textarea id="r{{ m }}" class="form-control" name="reason" rows="3" required minlength="10"></textarea></div>
+            <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-warning">Reabrir período</button></div>
+          </form></div></div></div>
+      {% else %}
+        <form method="post" action="{{ url_for('accounting.period_action', year=year, month=m, action='encerrar') }}" data-confirm="Encerrar {{ '%02d'|format(m) }}/{{ year }}? Deixará de ser possível lançar neste mês.">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="btn btn-sm btn-outline-primary w-100" {{ 'disabled' if n_pending }}><i data-lucide="lock"></i>Encerrar mês</button></form>
+      {% endif %}
+    </div>
+    {% endif %}
+  </div></div>
+  {% endfor %}
+</div>
+<div class="card mt-3"><div class="card-body small text-muted"><i data-lucide="info" style="width:16px"></i> O encerramento anual (apuramento do resultado do exercício) está em <a href="{{ url_for('reports.index') }}">Relatórios › Encerramento anual</a>.</div></div>
+{% endblock %}

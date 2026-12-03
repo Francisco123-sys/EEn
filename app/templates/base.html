@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="pt-MZ" data-bs-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>{% block title %}FINANCE PRO{% endblock %} · FINANCE PRO</title>
+  <script src="{{ url_for('static', filename='js/theme.js') }}"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="{{ url_for('static', filename='css/app.css') }}" rel="stylesheet">
+  <link rel="icon" href="{{ url_for('static', filename='images/favicon.svg') }}" type="image/svg+xml">
+</head>
+<body>
+{% block body %}
+{% set ep = request.endpoint or '' %}
+<aside class="fa-sidebar" aria-label="Navegação principal">
+  <a class="fa-brand" href="{{ url_for('dashboard.index') }}">
+    {% if company_logo %}<img src="{{ company_logo }}" alt="" class="fa-brand-mark" style="object-fit:contain;background:#fff">{% else %}<span class="fa-brand-mark"><i data-lucide="shield-check"></i></span>{% endif %}
+    <span class="fa-brand-text">FINANCE PRO<small>Contabilidade &amp; Auditoria</small></span>
+  </a>
+  <nav class="fa-nav">
+    {% macro nav(endpoint, icon, label, active_prefix=None) -%}
+      <a href="{{ url_for(endpoint) }}" class="{{ 'active' if (request.endpoint or '').startswith(active_prefix or endpoint) }}" title="{{ label }}">
+        <i data-lucide="{{ icon }}"></i><span class="fa-label">{{ label }}</span></a>
+    {%- endmacro %}
+    {% macro navp(perm, endpoint, icon, label, active_prefix=None) -%}
+      {% if current_user.can(perm) %}{{ nav(endpoint, icon, label, active_prefix) }}{% endif %}
+    {%- endmacro %}
+    {% if current_user.can('dashboard.view') %}{{ nav('dashboard.index', 'layout-dashboard', 'Dashboard') }}{% endif %}
+    {{ nav('dashboard.notifications', 'bell', 'Notificações', 'dashboard.notif') }}
+
+    {% if current_user.can('accounting.view') %}
+    <div class="fa-nav-section">Contabilidade</div>
+    {{ nav('accounting.entries', 'book-open-check', 'Lançamentos', 'accounting.entr') }}
+    {{ nav('accounting.accounts', 'list-tree', 'Plano de contas', 'accounting.account') }}
+    {{ nav('accounting.journal', 'notebook-text', 'Diário') }}
+    {{ nav('accounting.ledger', 'book-text', 'Razão') }}
+    {{ nav('accounting.trial_balance', 'scale', 'Balancete') }}
+    {{ nav('accounting.periods', 'calendar-check', 'Períodos', 'accounting.period') }}
+    {% endif %}
+
+    {% if current_user.can('finance.view') or current_user.can('treasury.view') %}
+    <div class="fa-nav-section">Finanças</div>
+    {{ navp('finance.view', 'finance.invoices', 'receipt-text', 'Facturação', 'finance.invoice') }}
+    {{ navp('finance.view', 'finance.expenses', 'shopping-cart', 'Despesas', 'finance.expense') }}
+    {{ navp('finance.view', 'finance.revenues', 'hand-coins', 'Receitas', 'finance.revenue') }}
+    {{ navp('finance.view', 'finance.payments', 'arrow-left-right', 'Pagamentos', 'finance.payment') }}
+    {{ navp('finance.view', 'finance.clients_list', 'users-round', 'Clientes', 'finance.client') }}
+    {{ navp('finance.view', 'finance.suppliers_list', 'truck', 'Fornecedores', 'finance.supplier') }}
+    {{ navp('treasury.view', 'treasury.index', 'landmark', 'Tesouraria', 'treasury.') }}
+    {{ navp('finance.view', 'commitments.recurring', 'repeat', 'Despesas recorrentes', 'commitments.recurring') }}
+    {{ navp('treasury.view', 'commitments.loans', 'piggy-bank', 'Empréstimos', 'commitments.loan') }}
+    {% endif %}
+
+    {% if current_user.can('stock.view') %}
+    <div class="fa-nav-section">Stock</div>
+    {{ nav('stock.index', 'warehouse', 'Stock e inventário') }}
+    {{ nav('stock.products_list', 'package', 'Produtos', 'stock.product') }}
+    {{ nav('stock.movements', 'history', 'Movimentos') }}
+    {% endif %}
+
+    {% if current_user.can('tax.view') or current_user.can('payroll.view') or current_user.can('assets.view') or current_user.can('budget.view') %}
+    <div class="fa-nav-section">Gestão</div>
+    {{ navp('tax.view', 'tax.index', 'percent', 'Gestão fiscal', 'tax.') }}
+    {{ navp('payroll.view', 'payroll.payrolls', 'wallet', 'Salários', 'payroll.') }}
+    {{ navp('payroll.view', 'commitments.advances', 'banknote', 'Adiantamentos') }}
+    {{ navp('assets.view', 'assets.index', 'building-2', 'Activos fixos', 'assets.') }}
+    {{ navp('budget.view', 'budget.index', 'target', 'Orçamento', 'budget.') }}
+    {{ navp('documents.view', 'documents.index', 'folder-open', 'Documentos', 'documents.') }}
+    {% endif %}
+
+    {% if current_user.can('dashboard.view') %}{{ nav('assistant.index', 'bot', 'Assistente') }}{% endif %}
+
+    {% if current_user.can('reports.view') %}
+    <div class="fa-nav-section">Relatórios</div>
+    {{ nav('reports.index', 'file-bar-chart', 'Demonstrações', 'reports.') }}
+    {% endif %}
+
+    {% if current_user.can('audit.view') or current_user.can('risks.view') or current_user.can('irregularities.view') %}
+    <div class="fa-nav-section">Auditoria</div>
+    {{ navp('audit.view', 'audit.index', 'clipboard-check', 'Auditorias', 'audit.') }}
+    {{ navp('irregularities.view', 'audit.irregularities', 'radar', 'Irregularidades', 'audit.irregularit') }}
+    {{ navp('risks.view', 'risks.index', 'grid-3x3', 'Matriz de riscos', 'risks.') }}
+    {{ navp('risks.view', 'audit.controls_list', 'shield-check', 'Controlos internos', 'audit.controls') }}
+    {% endif %}
+
+    {% if current_user.can('admin.companies') or current_user.can('admin.users') or current_user.can('admin.roles') or current_user.can('admin.logs') or current_user.can('admin.settings') %}
+    <div class="fa-nav-section">Administração</div>
+    {{ navp('admin.settings', 'settings.index', 'sliders-horizontal', 'Configurações', 'settings.') }}
+    {% if current_user.can('admin.companies') %}{{ nav('admin.companies', 'building', 'Empresas', 'admin.compan') }}{% endif %}
+    {% if current_user.can('admin.users') %}{{ nav('admin.users', 'users', 'Utilizadores', 'admin.user') }}{% endif %}
+    {% if current_user.can('admin.roles') %}{{ nav('admin.roles', 'key-round', 'Perfis e permissões') }}{% endif %}
+    {% if current_user.can('admin.logs') %}{{ nav('admin.logs', 'scroll-text', 'Registo de actividades') }}{% endif %}
+    {% if current_user.can('admin.settings') and current_company %}
+    <form method="post" action="{{ url_for('commitments.backup') }}" class="px-2 mt-1">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn btn-sm btn-outline-secondary w-100" title="Descarregar cópia de segurança"><i data-lucide="database-backup"></i><span class="fa-label">Cópia de segurança</span></button>
+    </form>{% endif %}
+    {% endif %}
+  </nav>
+  <div class="fa-sidebar-footer">v1.0 · Africa/Maputo · MZN</div>
+</aside>
+<div class="fa-backdrop"></div>
+
+<div class="fa-main">
+  {% if current_company and current_company.is_demo %}
+    <div class="demo-banner">AMBIENTE DE DEMONSTRAÇÃO — todos os dados desta empresa são fictícios</div>
+  {% endif %}
+  <header class="fa-topbar">
+    <button class="fa-icon-btn" id="sidebar-toggle" aria-label="Mostrar/ocultar menu"><i data-lucide="panel-left"></i></button>
+    <div class="fa-search">
+      <i data-lucide="search"></i>
+      <input id="global-search" type="search" class="form-control" placeholder="Pesquisar contas, lançamentos, NUIT… (Ctrl+K)" autocomplete="off" aria-label="Pesquisa global">
+      <div id="search-results" class="fa-search-results" role="listbox"></div>
+    </div>
+    <div class="ms-auto d-flex align-items-center gap-2">
+      {% if current_user.is_superadmin and switchable_companies %}
+      <div class="dropdown d-none d-md-block">
+        <button class="btn btn-outline-secondary btn-sm dropdown-toggle" data-bs-toggle="dropdown" style="max-width:240px">
+          <i data-lucide="building"></i><span class="text-truncate">{{ current_company.name if current_company else 'Seleccionar empresa' }}</span>
+        </button>
+        <div class="dropdown-menu dropdown-menu-end">
+          {% for c in switchable_companies %}
+          <form method="post" action="{{ url_for('admin.company_switch', company_id=c.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="dropdown-item {{ 'active' if current_company and c.id == current_company.id }}">{{ c.name }}</button>
+          </form>
+          {% endfor %}
+        </div>
+      </div>
+      {% elif current_company %}
+      <span class="small text-muted d-none d-lg-inline text-truncate" style="max-width:260px">{{ current_company.name }}</span>
+      {% endif %}
+      <button class="fa-icon-btn" id="theme-toggle" aria-label="Alternar modo claro/escuro"><i data-lucide="sun-moon"></i></button>
+      <div class="dropdown">
+        <button class="fa-icon-btn" id="notif-toggle" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-label="Notificações">
+          <i data-lucide="bell"></i>{% if unread_notifications %}<span class="fa-dot">{{ unread_notifications if unread_notifications < 100 else '99+' }}</span>{% endif %}
+        </button>
+        <div class="dropdown-menu dropdown-menu-end fa-notif-menu p-0">
+          <div class="px-3 py-2 border-bottom fw-semibold small">Notificações</div>
+          <div id="notif-list"><div class="p-3"><div class="skeleton" style="height:14px"></div></div></div>
+        </div>
+      </div>
+      <div class="dropdown">
+        <button class="btn p-0 d-flex align-items-center gap-2" data-bs-toggle="dropdown" aria-label="Conta">
+          <span class="fa-avatar">{{ current_user.initials }}</span>
+          <span class="text-start d-none d-xl-block lh-sm"><span class="small fw-semibold d-block">{{ current_user.name }}</span><span class="small text-muted">{{ current_user.role_names }}</span></span>
+        </button>
+        <div class="dropdown-menu dropdown-menu-end">
+          <a class="dropdown-item" href="{{ url_for('auth.profile') }}"><i data-lucide="user-cog" class="me-2" style="width:16px"></i>Perfil e segurança</a>
+          <div class="dropdown-divider"></div>
+          <form method="post" action="{{ url_for('auth.logout') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="dropdown-item text-danger"><i data-lucide="log-out" class="me-2" style="width:16px"></i>Terminar sessão</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="fa-content" id="conteudo">
+    {% block content %}{% endblock %}
+  </main>
+</div>
+{% endblock %}
+
+<div id="flash-data" hidden>
+  {% for cat, msg in get_flashed_messages(with_categories=true) %}<span data-level="{{ cat if cat in ['success','danger','warning','info'] else 'info' }}">{{ msg }}</span>{% endfor %}
+</div>
+<div class="toast-container position-fixed bottom-0 end-0 p-3" id="toasts" aria-live="polite"></div>
+
+<div class="modal fade" id="confirm-modal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+    <div class="modal-header border-0"><h5 class="modal-title">Confirmar operação</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button></div>
+    <div class="modal-body pt-0"><p class="mb-0"></p></div>
+    <div class="modal-footer border-0"><button class="btn btn-light" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-primary" data-ok>Confirmar</button></div>
+  </div></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="{{ url_for('static', filename='js/app.js') }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

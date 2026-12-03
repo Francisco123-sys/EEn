@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, status, attachments %}
+{% block title %}{{ entry.reference }}{% endblock %}
+{% block content %}
+{% macro action(name, label, icon, cls='btn-primary', confirm=None) -%}
+<form method="post" action="{{ url_for('accounting.entry_action', entry_id=entry.id, action=name) }}" {% if confirm %}data-confirm="{{ confirm }}"{% endif %}>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn {{ cls }}"><i data-lucide="{{ icon }}"></i>{{ label }}</button></form>
+{%- endmacro %}
+{% call page_head(entry.reference, [("Lançamentos", url_for('accounting.entries')), (entry.reference, None)], entry.description) %}
+  <button type="button" class="btn btn-outline-secondary" data-print><i data-lucide="printer"></i>Imprimir</button>
+  {% if entry.status == 'draft' and current_user.can('accounting.create') %}
+    <a class="btn btn-outline-primary" href="{{ url_for('accounting.entry_form', entry_id=entry.id) }}"><i data-lucide="pencil"></i>Editar</a>
+    {{ action('eliminar', 'Eliminar', 'trash-2', 'btn-outline-danger', 'Eliminar definitivamente este rascunho?') }}
+    {{ action('submeter', 'Submeter para aprovação', 'send') }}
+  {% endif %}
+  {% if entry.status == 'pending' and current_user.can('accounting.approve') %}
+    <button class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#reject-modal"><i data-lucide="undo-2"></i>Devolver</button>
+    {{ action('aprovar', 'Aprovar', 'check', 'btn-success', 'Aprovar o lançamento ' ~ entry.reference ~ '?') }}
+  {% endif %}
+  {% if entry.status == 'approved' and current_user.can('accounting.post') %}
+    {{ action('contabilizar', 'Contabilizar', 'stamp', 'btn-primary', 'Depois de contabilizado, o lançamento só pode ser corrigido por estorno. Continuar?') }}
+  {% endif %}
+  {% if entry.status == 'posted' and entry.entry_type != 'reversal' and not entry.source_type and not entry.reversal_of_id and current_user.can('accounting.reverse') %}
+    <button class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#reverse-modal"><i data-lucide="rotate-ccw"></i>Estornar</button>
+  {% endif %}
+{% endcall %}
+
+<div class="row g-3">
+  <div class="col-xl-8">
+    <div class="card">
+      <div class="card-body d-flex flex-wrap gap-4">
+        <div><div class="small text-muted">Estado</div>{{ status(entry) }}</div>
+        <div><div class="small text-muted">Data</div><div class="fw-semibold">{{ entry.date|date_pt }}</div></div>
+        <div><div class="small text-muted">Período</div><div class="fw-semibold">{{ entry.period.label }} {% if entry.period.is_closed %}<i data-lucide="lock" style="width:14px"></i>{% endif %}</div></div>
+        <div><div class="small text-muted">Documento</div><div class="fw-semibold">{{ entry.document_ref or '—' }}</div></div>
+        <div><div class="small text-muted">Tipo</div><div class="fw-semibold">{{ {'normal':'Normal','opening':'Abertura','adjustment':'Ajustamento','reversal':'Estorno','auto':'Automático','closing':'Apuramento anual'}.get(entry.entry_type, entry.entry_type) }}</div></div>
+        {% if entry.source_type %}<div><div class="small text-muted">Origem</div><div class="fw-semibold">{% if source_link %}<a href="{{ source_link }}">{{ entry.source_label }}</a>{% else %}{{ entry.source_label }}{% endif %}</div></div>{% endif %}
+      </div>
+      {% if entry.reversal_of %}<div class="alert alert-info rounded-0 border-0 mb-0 small">Estorno de <a href="{{ url_for('accounting.entry_detail', entry_id=entry.reversal_of.id) }}">{{ entry.reversal_of.reference }}</a>. Justificação: {{ entry.reversal_reason }}</div>{% endif %}
+      {% for r in entry.reversals %}<div class="alert alert-danger rounded-0 border-0 mb-0 small">Estornado por <a href="{{ url_for('accounting.entry_detail', entry_id=r.id) }}">{{ r.reference }}</a> em {{ r.date|date_pt }}. Justificação: {{ entry.reversal_reason }}</div>{% endfor %}
+      <div class="table-responsive"><table class="table align-middle">
+        <thead><tr><th>Conta</th><th>Descrição</th><th>Centro de custos</th><th class="num">Débito</th><th class="num">Crédito</th></tr></thead>
+        <tbody>{% for l in entry.lines %}
+          <tr><td><a href="{{ url_for('accounting.ledger', account=l.account_id) }}" class="fw-semibold">{{ l.account.code }}</a> {{ l.account.name }}</td>
+            <td class="small">{{ l.description or '' }}</td><td class="small">{{ l.cost_center.code if l.cost_center else '—' }}</td>
+            <td class="num">{{ l.debit|money(show_currency=False) if l.debit else '' }}</td><td class="num">{{ l.credit|money(show_currency=False) if l.credit else '' }}</td></tr>
+        {% endfor %}</tbody>
+        <tfoot><tr><td colspan="3" class="text-end">Totais {% if entry.is_balanced %}<span class="status status-posted ms-2">Equilibrado</span>{% else %}<span class="status status-reversed ms-2">Desequilibrado</span>{% endif %}</td>
+          <td class="num">{{ entry.total_debit|money }}</td><td class="num">{{ entry.total_credit|money }}</td></tr></tfoot>
+      </table></div>
+    </div>
+  </div>
+  <div class="col-xl-4">
+    <div class="card">
+      <div class="card-header">Responsáveis</div>
+      <div class="card-body small">
+        <div class="d-flex justify-content-between py-1"><span class="text-muted">Criado por</span><span>{{ entry.created_by.name }}<br><span class="text-muted">{{ entry.created_at|datetime_pt }}</span></span></div>
+        {% if entry.approved_by %}<div class="d-flex justify-content-between py-1 border-top"><span class="text-muted">Aprovado por</span><span class="text-end">{{ entry.approved_by.name }}<br><span class="text-muted">{{ entry.approved_at|datetime_pt }}</span></span></div>{% endif %}
+        {% if entry.posted_by %}<div class="d-flex justify-content-between py-1 border-top"><span class="text-muted">Contabilizado por</span><span class="text-end">{{ entry.posted_by.name }}<br><span class="text-muted">{{ entry.posted_at|datetime_pt }}</span></span></div>{% endif %}
+      </div>
+    </div>
+    {{ attachments(documents, 'journal_entry', entry.id, current_user.can('accounting.create'), 'Documentos comprovativos') }}
+    <div class="card mt-3">
+      <div class="card-header">Histórico de alterações</div>
+      <div class="card-body">
+        {% if history %}<ul class="timeline">{% for h in history %}
+          <li><div class="fw-semibold">{{ {'entry.create':'Criado','entry.update':'Alterado','entry.submit':'Submetido','entry.approve':'Aprovado','entry.reject':'Devolvido','entry.post':'Contabilizado','entry.reverse':'Estornado','entry.auto_post':'Gerado e contabilizado automaticamente'}.get(h.action, h.action) }}</div>
+            <div class="text-muted">{{ h.user_email or 'sistema' }} · {{ h.created_at|datetime_pt }}</div>
+            {% if h.details %}<div class="mt-1">«{{ h.details }}»</div>{% endif %}</li>
+        {% endfor %}</ul>{% else %}<div class="text-muted small">Sem registos.</div>{% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="reject-modal" tabindex="-1" aria-hidden="true"><div class="modal-dialog"><div class="modal-content">
+  <form method="post" action="{{ url_for('accounting.entry_action', entry_id=entry.id, action='rejeitar') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="modal-header"><h5 class="modal-title">Devolver a rascunho</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body"><label class="form-label" for="reason-r">Motivo</label><textarea id="reason-r" name="reason" class="form-control" rows="3" required maxlength="500"></textarea></div>
+    <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-danger">Devolver</button></div>
+  </form></div></div></div>
+
+<div class="modal fade" id="reverse-modal" tabindex="-1" aria-hidden="true"><div class="modal-dialog"><div class="modal-content">
+  <form method="post" action="{{ url_for('accounting.entry_action', entry_id=entry.id, action='estornar') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="modal-header"><h5 class="modal-title">Estornar {{ entry.reference }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body">
+      <p class="small text-muted">Será criado e contabilizado um lançamento simétrico (débitos ↔ créditos). O original fica marcado como estornado e não é eliminado.</p>
+      <label class="form-label" for="rev-date">Data do estorno</label><input id="rev-date" type="date" name="date" class="form-control mb-3" value="{{ today }}" required>
+      <label class="form-label" for="reason-e">Justificação (obrigatória)</label><textarea id="reason-e" name="reason" class="form-control" rows="3" required minlength="10" maxlength="300"></textarea>
+    </div>
+    <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-danger">Estornar</button></div>
+  </form></div></div></div>
+{% endblock %}

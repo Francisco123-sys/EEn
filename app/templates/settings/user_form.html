@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, field %}
+{% block title %}{{ user.name if user else 'Novo utilizador' }}{% endblock %}
+{% block content %}
+{{ page_head(user.name if user else 'Novo utilizador', [("Utilizadores", url_for('admin.users')), ("Editar" if user else "Novo", None)]) }}
+<div class="card" style="max-width:820px"><div class="card-body">
+  <form method="post" class="row g-3" novalidate autocomplete="off">
+    {{ form.hidden_tag() }}
+    {{ field(form.name, 'col-md-6') }}{{ field(form.email, 'col-md-6') }}
+    {{ field(form.company_id, 'col-md-6', 'Apenas o Super Administrador pode não ter empresa.') }}
+    {{ field(form.roles, 'col-md-6', 'Ctrl+clique para seleccionar vários perfis.') }}
+    {{ field(form.password, 'col-md-6', 'Deixe em branco para manter a actual.' if user else 'Mínimo 10 caracteres, com maiúsculas, minúsculas e algarismos.') }}
+    {{ field(form.is_active, 'col-md-6') }}
+    <div class="col-12 d-flex gap-2"><button class="btn btn-primary"><i data-lucide="save"></i>Gravar</button><a class="btn btn-light" href="{{ url_for('admin.users') }}">Cancelar</a></div>
+  </form>
+</div></div>
+{% endblock %}

@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, export_link, empty %}
+{% block title %}{{ bank.name }}{% endblock %}
+{% block content %}
+{% call page_head(bank.name, [("Tesouraria", url_for('treasury.index')), (bank.name, None)], bank.kind_label ~ ' · conta ' ~ bank.account.code ~ (' · ' ~ bank.number if bank.number else '')) %}
+  {{ export_link('treasury.account_detail', ('pdf','xlsx','csv')) }}
+  <a class="btn btn-outline-primary" href="{{ url_for('treasury.reconciliation', obj_id=bank.id) }}"><i data-lucide="git-compare"></i>Reconciliação</a>
+  {% if bank.kind == 'cash' and current_user.can('treasury.manage') %}<button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#close-modal"><i data-lucide="lock"></i>Fecho de caixa</button>{% endif %}
+{% endcall %}
+<div class="card">
+  <form class="filter-bar" method="get" data-autosubmit>
+    <label class="small text-muted">De</label><input type="date" name="start" class="form-control" value="{{ start.isoformat() }}">
+    <label class="small text-muted">a</label><input type="date" name="end" class="form-control" value="{{ end.isoformat() }}">
+    <span class="ms-auto small">Saldo final: <strong class="{{ 'text-neg' if closing < 0 }}">{{ closing|money }}</strong></span>
+  </form>
+  <div class="table-responsive"><table class="table table-hover align-middle">
+    <thead><tr><th>Data</th><th>Referência</th><th>Descrição</th><th class="num">Entrada</th><th class="num">Saída</th><th class="num">Saldo</th></tr></thead>
+    <tbody>
+      <tr class="row-aggregate"><td colspan="5" class="fw-semibold">Saldo inicial</td><td class="num fw-semibold">{{ opening|money }}</td></tr>
+      {% for l, bal in rows %}<tr><td>{{ l.entry.date|date_pt }}</td><td><a href="{{ url_for('accounting.entry_detail', entry_id=l.entry_id) }}">{{ l.entry.reference }}</a></td>
+        <td class="small">{{ l.description or l.entry.description }}</td><td class="num text-pos">{{ l.debit|money(show_currency=False) if l.debit else '' }}</td>
+        <td class="num text-neg">{{ l.credit|money(show_currency=False) if l.credit else '' }}</td><td class="num">{{ bal|money(show_currency=False) }}</td></tr>{% endfor %}
+    </tbody>
+    <tfoot><tr><td colspan="3" class="text-end">Totais do período</td><td class="num">{{ total_in|money(show_currency=False) }}</td><td class="num">{{ total_out|money(show_currency=False) }}</td><td class="num">{{ closing|money }}</td></tr></tfoot>
+  </table></div>
+</div>
+{% if closings %}<div class="card mt-3"><div class="card-header">Fechos de caixa</div><div class="table-responsive"><table class="table small">
+  <thead><tr><th>Data</th><th class="num">Contabilístico</th><th class="num">Contado</th><th class="num">Diferença</th><th>Notas</th></tr></thead>
+  <tbody>{% for c in closings %}<tr><td>{{ c.date|date_pt }}</td><td class="num">{{ c.book_balance|money(show_currency=False) }}</td><td class="num">{{ c.counted|money(show_currency=False) }}</td><td class="num {{ 'text-neg' if c.difference }}">{{ c.difference|money(show_currency=False) }}</td><td>{{ c.notes or '' }}</td></tr>{% endfor %}</tbody></table></div></div>{% endif %}
+<div class="modal fade" id="close-modal" tabindex="-1" aria-hidden="true"><div class="modal-dialog"><div class="modal-content">
+  <form method="post" action="{{ url_for('treasury.cash_close', obj_id=bank.id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="modal-header"><h5 class="modal-title">Fecho diário — {{ bank.name }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body row g-3">
+      <div class="col-6"><label class="form-label">Data</label><input type="date" name="date" class="form-control" value="{{ today.isoformat() }}"></div>
+      <div class="col-6"><label class="form-label">Valor contado</label><input name="counted" class="form-control text-end" inputmode="decimal" required></div>
+      <div class="col-12"><label class="form-label">Notas</label><input name="notes" class="form-control" maxlength="500"></div>
+      <p class="small text-muted mb-0">A diferença entre o contado e o saldo contabilístico fica registada e é sinalizada para análise.</p>
+    </div>
+    <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-primary">Registar fecho</button></div>
+  </form></div></div></div>
+{% endblock %}

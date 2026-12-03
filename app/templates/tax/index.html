@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, badge, empty %}
+{% block title %}Gestão fiscal{% endblock %}
+{% block content %}
+{% call page_head("Gestão fiscal", [("Gestão fiscal", None)], "IVA, IRPC, IRPS, INSS e outros impostos configuráveis, com vigência. As taxas devem ser validadas por um profissional qualificado antes de uso real.") %}
+  <a class="btn btn-outline-secondary" href="{{ url_for('tax.obligations') }}"><i data-lucide="calendar-days"></i>Calendário e obrigações</a>
+  {% if current_user.can('tax.manage') %}<a class="btn btn-primary" href="{{ url_for('tax.tax_form') }}"><i data-lucide="plus"></i>Novo imposto</a>{% endif %}
+{% endcall %}
+{% if unvalidated %}<div class="alert alert-warning small"><i data-lucide="shield-alert" style="width:16px"></i> <strong>{{ unvalidated|length }} imposto(s) não validado(s)</strong> ({{ unvalidated|map(attribute='code')|join(', ') }}). Os cálculos que os usam são assinalados. Confirme taxas, escalões e prazos com um profissional e marque-os como validados.</div>{% endif %}
+<div class="row g-3">
+  <div class="col-xl-7"><div class="card h-100">
+    <div class="card-header">Impostos configurados</div>
+    {% if taxes %}<div class="table-responsive"><table class="table table-hover align-middle small">
+      <thead><tr><th>Código</th><th>Imposto</th><th>Taxa / escalões</th><th>Vigência</th><th>Conta</th><th>Validação</th><th></th></tr></thead>
+      <tbody>{% for t in taxes %}<tr class="{{ 'opacity-50' if not t.is_active }}"><td class="fw-semibold">{{ t.code }}</td><td>{{ t.name }}<div class="text-muted">{{ t.kind_label }}</div></td>
+        <td>{% if t.rate is not none %}{{ '%.2f'|format(t.rate) }}%{% endif %}{% if t.brackets %}{{ t.brackets|length }} escalões{% endif %}</td>
+        <td>{{ t.valid_from|date_pt }}{% if t.valid_to %} – {{ t.valid_to|date_pt }}{% endif %}</td><td>{{ t.account.code if t.account else '—' }}</td>
+        <td>{% if t.is_validated %}<span class="status status-posted" title="{{ t.validated_by }}">Validado</span>{% else %}<span class="status status-pending">Não validado</span>{% endif %}</td>
+        <td>{% if current_user.can('tax.manage') %}<a class="btn btn-sm btn-light" href="{{ url_for('tax.tax_form', tax_id=t.id) }}"><i data-lucide="pencil"></i></a>{% endif %}</td></tr>{% endfor %}</tbody>
+    </table></div>
+    {% else %}
+      <div class="empty"><i data-lucide="percent"></i><div>Nenhum imposto configurado.</div>
+        {% if current_user.can('tax.manage') %}<form method="post" action="{{ url_for('tax.install_reference') }}" class="mt-3"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="btn btn-outline-primary btn-sm">Carregar valores de referência (marcados como NÃO validados)</button></form>{% endif %}</div>
+    {% endif %}
+  </div></div>
+  <div class="col-xl-5"><div class="card h-100">
+    <div class="card-header">Obrigações pendentes</div>
+    {% if pending %}<ul class="list-group list-group-flush small">{% for o in pending[:10] %}
+      <li class="list-group-item d-flex justify-content-between" style="background:transparent"><span>{{ o.description }}<div class="text-muted">vence {{ o.due_date|date_pt }}</div></span>
+        <span class="text-end"><span class="fw-semibold">{{ o.amount|money }}</span><div>{{ badge(o.display_status, o.status_label) }}</div></span></li>{% endfor %}</ul>
+    {% else %}<div class="card-body small text-muted">Sem obrigações pendentes.</div>{% endif %}
+  </div></div>
+</div>
+<div class="card mt-3">
+  <div class="card-header d-flex justify-content-between align-items-center">Apuramento do IVA — {{ year }}
+    <div class="btn-group btn-group-sm"><a class="btn btn-outline-secondary" href="{{ url_for('tax.index', year=year-1) }}">{{ year - 1 }}</a><a class="btn btn-outline-secondary" href="{{ url_for('tax.index', year=year+1) }}">{{ year + 1 }}</a></div></div>
+  {% if vat %}<div class="table-responsive"><table class="table align-middle small">
+    <thead><tr><th>Mês</th><th class="num">IVA liquidado</th><th class="num">IVA dedutível</th><th class="num">A pagar / (a recuperar)</th><th>Apuramento</th></tr></thead>
+    <tbody>{% for r in vat %}<tr><td>{{ '%02d'|format(r.month) }}/{{ year }}</td><td class="num">{{ r.out|money(show_currency=False) }}</td><td class="num">{{ r.in|money(show_currency=False) }}</td>
+      <td class="num fw-semibold {{ 'text-neg' if r.net > 0 else 'text-pos' }}">{{ r.net|money(show_currency=False) }}</td>
+      <td>{% if r.settled %}<a href="{{ url_for('accounting.entry_detail', entry_id=r.settled.id) }}">{{ r.settled.reference }}</a>
+        {% elif (r.out or r.in) and current_user.can('tax.manage') and (year < today.year or r.month < today.month) %}
+        <form method="post" action="{{ url_for('tax.vat_settle') }}" data-confirm="Apurar o IVA de {{ '%02d'|format(r.month) }}/{{ year }}? É gerado o lançamento e a obrigação de pagamento.">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="year" value="{{ year }}"><input type="hidden" name="month" value="{{ r.month }}">
+          <button class="btn btn-sm btn-outline-primary">Apurar</button></form>
+        {% else %}<span class="text-muted">—</span>{% endif %}</td></tr>{% endfor %}</tbody>
+    <tfoot><tr><td>Total</td><td class="num">{{ vat|sum(attribute='out')|money(show_currency=False) }}</td><td class="num">{{ vat|sum(attribute='in')|money(show_currency=False) }}</td><td class="num">{{ vat|sum(attribute='net')|money }}</td><td></td></tr></tfoot>
+  </table></div>{% else %}<div class="card-body small text-muted">Configure as contas de IVA nas Configurações.</div>{% endif %}
+</div>
+{% endblock %}

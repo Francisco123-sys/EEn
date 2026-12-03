@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head %}
+{% block title %}{{ 'Editar ' ~ entry.reference if entry else 'Novo lançamento' }}{% endblock %}
+{% block content %}
+{{ page_head('Editar ' ~ entry.reference if entry else 'Novo lançamento', [("Lançamentos", url_for('accounting.entries')), ("Editar" if entry else "Novo", None)], "Lançamento composto: várias linhas a débito e a crédito. O total dos débitos tem de igualar o total dos créditos.") }}
+{% set src = posted if posted else None %}
+<form method="post" novalidate>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="card mb-3"><div class="card-body row g-3">
+    <div class="col-md-3"><label class="form-label" for="date">Data</label>
+      <input id="date" type="date" name="date" class="form-control" required value="{{ src.get('date') if src else (entry.date.isoformat() if entry else default_date) }}"></div>
+    <div class="col-md-6"><label class="form-label" for="description">Descrição</label>
+      <input id="description" name="description" class="form-control" required maxlength="300" value="{{ src.get('description') if src else (entry.description if entry else '') }}" placeholder="Ex.: Pagamento da renda de Março"></div>
+    <div class="col-md-3"><label class="form-label" for="document_ref">Documento comprovativo</label>
+      <input id="document_ref" name="document_ref" class="form-control" maxlength="120" value="{{ src.get('document_ref') if src else (entry.document_ref or '' if entry else '') }}" placeholder="N.º factura / recibo"></div>
+  </div></div>
+
+  <div class="card">
+    <div class="card-header d-flex justify-content-between align-items-center">Linhas
+      <div class="d-flex gap-2">
+        <button type="button" class="btn btn-sm btn-outline-secondary" id="auto-balance" title="Preencher a diferença na linha vazia"><i data-lucide="scale"></i>Equilibrar</button>
+        <button type="button" class="btn btn-sm btn-outline-primary" id="add-line"><i data-lucide="plus"></i>Linha</button>
+      </div>
+    </div>
+    <div class="table-responsive"><table class="table lines-table align-middle">
+      <thead><tr><th style="min-width:260px">Conta</th><th>Descrição da linha</th><th>Centro de custos</th><th class="num" style="width:160px">Débito</th><th class="num" style="width:160px">Crédito</th><th></th></tr></thead>
+      <tbody id="lines-body"></tbody>
+      <tfoot><tr><td colspan="3" class="text-end">Totais</td><td class="num" id="total-debit">0,00</td><td class="num" id="total-credit">0,00</td><td></td></tr></tfoot>
+    </table></div>
+    <div class="card-body border-top d-flex flex-wrap gap-2 justify-content-between align-items-center">
+      <span id="balance-pill" class="balance-pill balance-bad">—</span>
+      <div class="d-flex flex-wrap gap-2">
+        <a class="btn btn-light" href="{{ url_for('accounting.entry_detail', entry_id=entry.id) if entry else url_for('accounting.entries') }}">Cancelar</a>
+        <button class="btn btn-outline-primary" name="action" value="save" data-needs-balance><i data-lucide="save"></i>Gravar rascunho</button>
+        <button class="btn btn-primary" name="action" value="submit" data-needs-balance><i data-lucide="send"></i>Gravar e submeter para aprovação</button>
+      </div>
+    </div>
+  </div>
+</form>
+
+<template id="line-template">
+  <tr>
+    <td><select name="line_account" class="form-select form-select-sm" required>
+      <option value="">Seleccionar conta…</option>
+      {% for a in accounts %}<option value="{{ a.id }}">{{ a.code }} — {{ a.name }}</option>{% endfor %}
+    </select></td>
+    <td><input name="line_description" class="form-control form-control-sm" maxlength="200"></td>
+    <td><select name="line_cost_center" class="form-select form-select-sm"><option value="">—</option>
+      {% for c in cost_centers %}<option value="{{ c.id }}">{{ c.code }} — {{ c.name }}</option>{% endfor %}</select></td>
+    <td><input name="line_debit" class="form-control form-control-sm text-end" inputmode="decimal" placeholder="0,00"></td>
+    <td><input name="line_credit" class="form-control form-control-sm text-end" inputmode="decimal" placeholder="0,00"></td>
+    <td><button type="button" class="btn btn-sm btn-light" data-remove title="Remover linha"><i data-lucide="trash-2"></i></button></td>
+  </tr>
+</template>
+<script type="application/json" id="initial-lines">{{ initial_lines|tojson }}</script>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/entry_form.js') }}"></script>{% endblock %}

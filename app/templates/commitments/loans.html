@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, empty %}
+{% block title %}Empréstimos{% endblock %}
+{% block content %}
+{{ page_head('Empréstimos obtidos', [("Tesouraria", url_for('treasury.index')), ("Empréstimos", None)], 'Prestações constantes. Confirme o plano com o contrato do banco.') }}
+<div class="card mb-3">
+  {% if items %}<div class="table-responsive"><table class="table align-middle small">
+    <thead><tr><th>Credor</th><th>Data</th><th class="num">Capital</th><th class="num">Taxa anual</th><th class="num">Meses</th><th class="num">Capital em dívida</th><th>Próxima prestação</th></tr></thead>
+    <tbody>{% for l in items %}{% set n = l.next_installment %}<tr><td><a href="{{ url_for('commitments.loan_detail', loan_id=l.id) }}">{{ l.lender }}</a></td><td>{{ l.date|date_pt }}</td>
+      <td class="num">{{ l.principal|money }}</td><td class="num">{{ '%g'|format(l.annual_rate) }}%</td><td class="num">{{ l.months }}</td><td class="num fw-semibold">{{ l.outstanding|money }}</td>
+      <td class="{{ 'text-neg' if n and n.due_date < today }}">{% if n %}{{ n.due_date|date_pt }} · {{ n.total|money }}{% else %}Liquidado{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+  {% else %}{{ empty('landmark', 'Sem empréstimos.') }}{% endif %}
+</div>
+{% if current_user.can('treasury.manage') %}
+<div class="card"><div class="card-header">Novo empréstimo</div><div class="card-body">
+  <form method="post" class="row g-3" data-confirm="Registar o empréstimo? O capital entra na conta seleccionada.">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="col-md-5"><label class="form-label" for="lender">Credor</label><input id="lender" name="lender" class="form-control" maxlength="200" required></div>
+    <div class="col-md-4"><label class="form-label" for="reference">Referência do contrato</label><input id="reference" name="reference" class="form-control" maxlength="100"></div>
+    <div class="col-md-3"><label class="form-label" for="date">Data</label><input id="date" type="date" name="date" class="form-control" value="{{ today.isoformat() }}" required></div>
+    <div class="col-md-3"><label class="form-label" for="principal">Capital</label><input id="principal" name="principal" class="form-control text-end" inputmode="decimal" required></div>
+    <div class="col-md-2"><label class="form-label" for="annual_rate">Taxa anual (%)</label><input id="annual_rate" name="annual_rate" class="form-control text-end" inputmode="decimal" required></div>
+    <div class="col-md-2"><label class="form-label" for="months">Meses</label><input id="months" type="number" name="months" class="form-control" min="1" max="480" required></div>
+    <div class="col-md-5"><label class="form-label" for="bank_account_id">Creditado em</label><select id="bank_account_id" name="bank_account_id" class="form-select">{% for v, n in banks %}<option value="{{ v }}">{{ n }}</option>{% endfor %}</select></div>
+    <div class="col-12"><button class="btn btn-primary"><i data-lucide="save"></i>Registar</button></div>
+  </form>
+</div></div>
+{% endif %}
+{% endblock %}

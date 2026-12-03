@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, field, badge, empty %}
+{% block title %}Orçamento{% endblock %}
+{% block content %}
+{% call page_head("Orçamento e controlo financeiro", [("Orçamento", None)], "O orçamento aprovado do ano é usado no controlo das despesas e na detecção de desvios.") %}
+  {% if current_user.can('budget.manage') %}<button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#new-modal"><i data-lucide="plus"></i>Novo orçamento</button>{% endif %}
+{% endcall %}
+<div class="row g-3">
+  {% for b in budgets %}{% set t = summaries[b.id] %}
+  <div class="col-md-6 col-xl-4"><div class="card h-100"><div class="card-body">
+    <div class="d-flex justify-content-between"><div><a class="fw-bold fs-5" href="{{ url_for('budget.detail', budget_id=b.id) }}">{{ b.name }}</a><div class="small text-muted">{{ b.year }} · {{ b.items|length }} rubrica(s)</div></div>
+      {{ badge('approved' if b.status == 'approved' else 'draft', 'Aprovado' if b.status == 'approved' else 'Rascunho') }}</div>
+    {% set pct = (t.expense.actual * 100 / t.expense.budget)|int if t.expense.budget else 0 %}
+    <div class="d-flex justify-content-between small mt-3"><span>Gastos executados</span><span class="fw-semibold">{{ pct }}%</span></div>
+    <div class="progress" style="height:8px"><div class="progress-bar {{ 'bg-danger' if pct > 100 else ('bg-warning' if pct > 85 else '') }}" style="width:{{ [pct, 100]|min }}%"></div></div>
+    <div class="d-flex justify-content-between small mt-2 text-muted"><span>{{ t.expense.actual|money }}</span><span>de {{ t.expense.budget|money }}</span></div>
+    {% if t.revenue.budget %}<div class="d-flex justify-content-between small mt-2"><span>Receitas</span><span>{{ t.revenue.actual|money }} / {{ t.revenue.budget|money }}</span></div>{% endif %}
+  </div></div></div>
+  {% else %}<div class="col-12"><div class="card">{{ empty('target', 'Ainda não há orçamentos.') }}</div></div>{% endfor %}
+</div>
+<div class="modal fade" id="new-modal" tabindex="-1" aria-hidden="true"><div class="modal-dialog"><div class="modal-content">
+  <form method="post" action="{{ url_for('budget.create') }}" novalidate>{{ form.hidden_tag() }}
+    <div class="modal-header"><h5 class="modal-title">Novo orçamento</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body row g-3">{{ field(form.year, 'col-4') }}{{ field(form.name, 'col-8') }}{{ field(form.notes) }}</div>
+    <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-primary">Criar</button></div>
+  </form></div></div></div>
+{% endblock %}

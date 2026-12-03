@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, export_link, kpi_card, empty %}
+{% block title %}Stock e inventário{% endblock %}
+{% block content %}
+{% call page_head('Stock e inventário', [("Stock", None)], 'Custo médio ponderado. As facturas emitidas dão saída; as compras aprovadas dão entrada.') %}
+  {{ export_link('stock.index', ('pdf','xlsx','csv')) }}
+  <a class="btn btn-outline-secondary" href="{{ url_for('stock.movements') }}"><i data-lucide="history"></i>Movimentos</a>
+  {% if current_user.can('stock.manage') %}
+  <a class="btn btn-outline-primary" href="{{ url_for('stock.inventory') }}"><i data-lucide="clipboard-list"></i>Contagem física</a>
+  <a class="btn btn-outline-primary" href="{{ url_for('stock.products_form') }}"><i data-lucide="plus"></i>Produto</a>
+  {% endif %}
+  {% if current_user.can('finance.manage') %}<a class="btn btn-primary" href="{{ url_for('stock.purchase_form') }}"><i data-lucide="shopping-bag"></i>Nova compra</a>{% endif %}
+{% endcall %}
+
+<div class="row g-3 mb-3">
+  <div class="col-sm-6 col-xl-3">{{ kpi_card('Valor do stock', total|money, 'package', 'blue', products|length ~ ' produto(s)', url_for('stock.products_list')) }}</div>
+  <div class="col-sm-6 col-xl-3">{{ kpi_card('Custo das mercadorias vendidas', cogs|money, 'trending-down', 'orange', start|date_pt ~ ' a ' ~ end|date_pt) }}</div>
+  <div class="col-sm-6 col-xl-3">{{ kpi_card('Produtos com stock baixo', low|length, 'alert-triangle', 'red' if low else 'green') }}</div>
+  {% if ledger %}<div class="col-sm-6 col-xl-3">{{ kpi_card('Conta ' ~ ledger.account.code ~ ' na contabilidade', ledger.balance|money, 'scale', 'green' if ledger.difference == 0 else 'red', 'Coincide com o stock' if ledger.difference == 0 else 'Diferença: ' ~ ledger.difference|money, url_for('accounting.ledger', account=ledger.account.id) if current_user.can('accounting.view') else None) }}</div>{% endif %}
+</div>
+<div class="card mb-3"><form class="filter-bar" method="get" data-autosubmit>
+  <span class="small text-muted">Período do custo das vendas:</span>
+  <input type="date" name="start" class="form-control form-control-sm" value="{{ start.isoformat() }}">
+  <input type="date" name="end" class="form-control form-control-sm" value="{{ end.isoformat() }}">
+</form></div>
+
+<div class="row g-3">
+  <div class="col-xl-5">
+    <div class="card"><div class="card-header">Alertas de stock baixo</div>
+      {% if low %}<div class="table-responsive"><table class="table table-sm small align-middle">
+        <thead><tr><th>Produto</th><th class="num">Em stock</th><th class="num">Mínimo</th></tr></thead>
+        <tbody>{% for p in low %}<tr><td><a href="{{ url_for('stock.product_detail', obj_id=p.id) }}">{{ p.name }}</a></td>
+          <td class="num text-neg">{{ p.quantity_label }}</td><td class="num">{{ '%g'|format(p.min_stock) }}</td></tr>{% endfor %}</tbody></table></div>
+      {% else %}{{ empty('check-circle', 'Nenhum produto abaixo do mínimo.') }}{% endif %}
+    </div>
+  </div>
+  <div class="col-xl-7">
+    <div class="card"><div class="card-header">Últimos movimentos</div>
+      {% if recent %}<div class="table-responsive"><table class="table table-sm small align-middle">
+        <thead><tr><th>Data</th><th>Produto</th><th>Tipo</th><th class="num">Qtd.</th><th class="num">Valor</th></tr></thead>
+        <tbody>{% for m in recent %}<tr><td>{{ m.date|date_pt }}</td><td><a href="{{ url_for('stock.product_detail', obj_id=m.product_id) }}">{{ m.product.name }}</a></td>
+          <td>{{ m.kind_label }}</td><td class="num {{ 'text-neg' if m.quantity < 0 }}">{{ '%g'|format(m.quantity) }}</td><td class="num">{{ m.value|money(show_currency=False) }}</td></tr>{% endfor %}</tbody></table></div>
+      {% else %}{{ empty('history', 'Ainda não há movimentos. Registe o stock inicial na página de cada produto ou uma compra.') }}{% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

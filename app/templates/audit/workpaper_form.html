@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, field %}
+{% block title %}Novo papel de trabalho{% endblock %}
+{% block content %}
+{{ page_head("Novo papel de trabalho", [("Auditorias", url_for('audit.index')), (audit.code, url_for('audit.detail', audit_id=audit.id)), ("Papel de trabalho", None)]) }}
+<div class="card" style="max-width:980px"><div class="card-body">
+  <form method="post" class="row g-3" novalidate>{{ form.hidden_tag() }}
+    {{ field(form.reference, 'col-md-3', form.reference.description) }}{{ field(form.title, 'col-md-9') }}{{ field(form.content, 'col-12') }}{{ field(form.cross_refs, 'col-12', 'Ex.: A.1, C02, LC-2026-00015') }}
+    <div class="col-12 d-flex gap-2"><button class="btn btn-primary">Criar</button><a class="btn btn-light" href="{{ url_for('audit.detail', audit_id=audit.id) }}">Cancelar</a></div>
+  </form>
+</div></div>
+{% endblock %}

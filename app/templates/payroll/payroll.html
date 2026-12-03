@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, export_link, badge %}
+{% block title %}Folha {{ p.label }}{% endblock %}
+{% block content %}
+{% macro act(name, label, icon, cls='btn-primary', confirm=None) -%}
+<form method="post" action="{{ url_for('payroll.payroll_action', payroll_id=p.id, action=name) }}" {% if confirm %}data-confirm="{{ confirm }}"{% endif %}>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn {{ cls }}"><i data-lucide="{{ icon }}"></i>{{ label }}</button></form>
+{%- endmacro %}
+{% call page_head('Folha salarial ' ~ p.label, [("Salários", url_for('payroll.payrolls')), (p.label, None)], 'Preparada por ' ~ p.created_by.name ~ (' · aprovada por ' ~ p.approved_by.name if p.approved_by else '')) %}
+  {{ export_link('payroll.payroll_detail', ('pdf','xlsx','csv')) }}
+  {% if p.status == 'draft' and current_user.can('payroll.manage') %}{{ act('eliminar', 'Eliminar', 'trash-2', 'btn-outline-danger', 'Eliminar esta folha em preparação?') }}{% endif %}
+  {% if p.status == 'draft' and current_user.can('accounting.approve') and p.created_by_id != current_user.id %}{{ act('aprovar', 'Aprovar', 'check', 'btn-success', 'Aprovar a folha ' ~ p.label ~ '?') }}{% endif %}
+  {% if p.status == 'approved' and current_user.can('payroll.manage') %}{{ act('contabilizar', 'Contabilizar', 'stamp', 'btn-primary', 'Gerar o lançamento e as obrigações de IRPS e INSS?') }}{% endif %}
+  {% if p.status == 'posted' and current_user.can('payroll.manage') %}<button class="btn btn-success" data-bs-toggle="modal" data-bs-target="#pay-modal"><i data-lucide="banknote"></i>Pagar salários</button>{% endif %}
+{% endcall %}
+{% if p.calc_warnings %}<div class="alert alert-warning small"><i data-lucide="shield-alert" style="width:16px"></i> {{ p.calc_warnings|join(' ') }}</div>{% endif %}
+<div class="row g-3 mb-3">
+  {% for label, value, tone in [('Salário bruto', p.gross_total, 'blue'), ('Salário líquido', p.net_total, 'green'), ('INSS entidade', p.employer_total, 'orange'), ('Custo total', p.gross_total + p.employer_total, 'slate')] %}
+  <div class="col-sm-6 col-xl-3"><div class="card kpi"><div class="kpi-label"><span class="kpi-icon tone-{{ tone }}"><i data-lucide="wallet"></i></span>{{ label }}</div><div class="kpi-value">{{ value|money }}</div></div></div>{% endfor %}
+</div>
+<div class="row g-3">
+  <div class="col-xl-9"><div class="card">
+    <div class="card-header d-flex justify-content-between">Colaboradores {{ badge({'draft':'draft','approved':'approved','posted':'posted','paid':'paid'}[p.status], p.status_label) }}</div>
+    <form method="post" action="{{ url_for('payroll.payroll_action', payroll_id=p.id, action='recalcular') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="table-responsive"><table class="table align-middle small">
+        <thead><tr><th>Colaborador</th><th class="num">Base</th><th class="num">Subsídios</th><th style="width:90px">H. extra</th><th style="width:80px">Faltas (d)</th><th style="width:110px">Outros desc.</th><th class="num">Bruto</th><th class="num">INSS</th><th class="num">IRPS</th><th class="num">Líquido</th><th></th></tr></thead>
+        <tbody>{% for i in p.items %}<tr>
+          <td><a href="{{ url_for('payroll.employee_detail', obj_id=i.employee_id) }}">{{ i.employee.name }}</a><div class="text-muted">{{ i.employee.position }}</div></td>
+          <td class="num">{{ i.base_salary|money(show_currency=False) }}</td><td class="num">{{ i.allowances|money(show_currency=False) }}</td>
+          {% if p.status == 'draft' and current_user.can('payroll.manage') %}
+          <td><input name="ot_{{ i.id }}" class="form-control form-control-sm text-end" value="{{ i.overtime_hours|string|replace('.00','') }}" inputmode="decimal"></td>
+          <td><input name="abs_{{ i.id }}" class="form-control form-control-sm text-end" value="{{ i.absence_days|string|replace('.00','') }}" inputmode="decimal"></td>
+          <td><input name="ded_{{ i.id }}" class="form-control form-control-sm text-end" value="{{ i.other_deductions|string|replace('.', ',') }}" inputmode="decimal"></td>
+          {% else %}<td class="num">{{ i.overtime_hours }}</td><td class="num">{{ i.absence_days }}</td><td class="num">{{ i.other_deductions|money(show_currency=False) }}</td>{% endif %}
+          <td class="num">{{ i.gross|money(show_currency=False) }}</td><td class="num">{{ i.inss_employee|money(show_currency=False) }}</td><td class="num">{{ i.irps|money(show_currency=False) }}</td>
+          <td class="num fw-bold">{{ i.net|money(show_currency=False) }}{% if i.advance_deduction %}<div class="small text-muted fw-normal">adiant. −{{ i.advance_deduction|money(show_currency=False) }}</div>{% endif %}</td>
+          <td><a class="btn btn-sm btn-light" target="_blank" rel="noopener" href="{{ url_for('payroll.payslip', payroll_id=p.id, item_id=i.id) }}" title="Recibo PDF"><i data-lucide="file-text"></i></a></td></tr>{% endfor %}</tbody>
+        <tfoot><tr><td>Totais</td><td class="num">{{ p.items|sum(attribute='base_salary')|money(show_currency=False) }}</td><td class="num">{{ p.items|sum(attribute='allowances')|money(show_currency=False) }}</td><td colspan="3"></td>
+          <td class="num">{{ p.gross_total|money(show_currency=False) }}</td><td class="num">{{ p.items|sum(attribute='inss_employee')|money(show_currency=False) }}</td><td class="num">{{ p.items|sum(attribute='irps')|money(show_currency=False) }}</td><td class="num">{{ p.net_total|money(show_currency=False) }}</td><td></td></tr></tfoot>
+      </table></div>
+      {% if p.status == 'draft' and current_user.can('payroll.manage') %}<div class="card-body border-top"><button class="btn btn-outline-primary"><i data-lucide="calculator"></i>Recalcular</button></div>{% endif %}
+    </form>
+  </div></div>
+  <div class="col-xl-3"><div class="card h-100"><div class="card-header">Custo por departamento</div>
+    <div class="card-body"><div class="chart-box sm"><canvas id="payroll-chart" role="img" aria-label="Custo salarial por departamento"></canvas></div></div></div></div>
+</div>
+<div class="modal fade" id="pay-modal" tabindex="-1" aria-hidden="true"><div class="modal-dialog"><div class="modal-content">
+  <form method="post" action="{{ url_for('payroll.payroll_action', payroll_id=p.id, action='pagar') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="modal-header"><h5 class="modal-title">Pagar salários {{ p.label }} — {{ p.net_total|money }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body row g-3"><div class="col-6"><label class="form-label">Data</label><input type="date" name="date" class="form-control" value="{{ today.isoformat() }}"></div>
+      <div class="col-6"><label class="form-label">Conta</label><select name="bank_account_id" class="form-select">{% for bid, name in banks %}<option value="{{ bid }}">{{ name }}</option>{% endfor %}</select></div></div>
+    <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-success">Pagar</button></div>
+  </form></div></div></div>
+<script type="application/json" id="payroll-data">{{ {'labels': by_dept|map(attribute=0)|list, 'values': by_dept|map(attribute=1)|map('string')|list}|tojson }}</script>
+{% endblock %}
+{% block scripts %}<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.js"></script><script src="{{ url_for('static', filename='js/charts.js') }}"></script>{% endblock %}

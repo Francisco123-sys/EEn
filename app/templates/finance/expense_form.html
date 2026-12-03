@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, field %}
+{% block title %}{{ 'Editar ' ~ expense.number if expense else 'Nova despesa' }}{% endblock %}
+{% block content %}
+{{ page_head('Editar ' ~ expense.number if expense else 'Nova despesa', [("Despesas", url_for('finance.expenses')), ("Editar" if expense else "Nova", None)], "Compras a fornecedores ou despesas operacionais. Para aquisições de equipamento escolha a conta de activos (32).") }}
+{% if expense and expense.rejection_reason %}<div class="alert alert-danger small">Rejeitada: {{ expense.rejection_reason }}</div>{% endif %}
+<div class="card" style="max-width:980px"><div class="card-body">
+  <form method="post" class="row g-3" novalidate>
+    {{ form.hidden_tag() }}
+    {{ field(form.supplier_id, 'col-md-6', 'Deixe vazio para despesas sem fornecedor registado') }}{{ field(form.supplier_doc, 'col-md-6') }}
+    {{ field(form.date, 'col-md-3') }}{{ field(form.due_date, 'col-md-3') }}{{ field(form.description, 'col-md-6') }}
+    {{ field(form.expense_account_id, 'col-md-6') }}{{ field(form.cost_center_id, 'col-md-6') }}
+    {{ field(form.net, 'col-md-4') }}{{ field(form.tax_amount, 'col-md-4', 'IVA suportado (dedutível)') }}
+    <div class="col-md-4"><label class="form-label">Total</label><div class="form-control bg-body-tertiary" id="exp-total">—</div></div>
+    <div class="col-12 d-flex flex-wrap gap-2">
+      <button class="btn btn-outline-primary" name="action" value="save"><i data-lucide="save"></i>Gravar rascunho</button>
+      <button class="btn btn-primary" name="action" value="submit"><i data-lucide="send"></i>Gravar e submeter para aprovação</button>
+      <a class="btn btn-light" href="{{ url_for('finance.expenses') }}">Cancelar</a></div>
+  </form>
+</div></div>
+<p class="small text-muted mt-3">Depois de gravar, anexe a factura ou o recibo na página da despesa. Despesas aprovadas sem comprovativo são sinalizadas pela detecção de irregularidades.</p>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/forms.js') }}"></script>{% endblock %}

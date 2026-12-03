@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, pagination, empty, kpi_card %}
+{% block title %}{{ p.name }}{% endblock %}
+{% block content %}
+{% call page_head(p.name, [("Stock", url_for('stock.index')), ("Produtos", url_for('stock.products_list')), (p.sku, None)], 'SKU ' ~ p.sku ~ (' · Código de barras ' ~ p.barcode if p.barcode else '') ~ (' · ' ~ p.supplier.name if p.supplier else '')) %}
+  {% if current_user.can('stock.manage') %}<a class="btn btn-outline-primary" href="{{ url_for('stock.products_form', obj_id=p.id) }}"><i data-lucide="pencil"></i>Editar</a>{% endif %}
+{% endcall %}
+<div class="row g-3 mb-3">
+  <div class="col-sm-6 col-xl-3">{{ kpi_card('Em stock', p.quantity_label, 'package', 'red' if p.is_low else 'blue', 'Abaixo do mínimo' if p.is_low else 'Mínimo ' ~ '%g'|format(p.min_stock)) }}</div>
+  <div class="col-sm-6 col-xl-3">{{ kpi_card('Custo médio', p.average_cost|money, 'calculator', 'blue') }}</div>
+  <div class="col-sm-6 col-xl-3">{{ kpi_card('Valor em stock', p.stock_value|money, 'wallet', 'green') }}</div>
+  <div class="col-sm-6 col-xl-3">{{ kpi_card('Preço de venda', p.sale_price|money, 'tag', 'orange') }}</div>
+</div>
+<div class="row g-3">
+  <div class="{{ 'col-xl-8' if current_user.can('stock.manage') else 'col-12' }}">
+    <div class="card"><div class="card-header">Histórico de entradas e saídas</div>
+      {% if page.items %}<div class="table-responsive"><table class="table table-sm small align-middle">
+        <thead><tr><th>Data</th><th>Tipo</th><th class="num">Qtd.</th><th class="num">Valor ao custo</th><th class="num">Saldo</th><th>Lançamento</th><th>Por</th></tr></thead>
+        <tbody>{% for m in page.items %}<tr><td>{{ m.date|date_pt }}</td><td>{{ m.kind_label }}{% if m.notes %}<div class="text-muted">{{ m.notes }}</div>{% endif %}</td>
+          <td class="num {{ 'text-neg' if m.quantity < 0 }}">{{ '%g'|format(m.quantity) }}</td><td class="num">{{ m.value|money(show_currency=False) }}</td>
+          <td class="num">{{ '%g'|format(m.balance_quantity) }}</td>
+          <td>{% if m.entry and current_user.can('accounting.view') %}<a href="{{ url_for('accounting.entry_detail', entry_id=m.entry_id) }}">{{ m.entry.reference }}</a>{% elif m.entry %}{{ m.entry.reference }}{% else %}—{% endif %}</td>
+          <td>{{ m.created_by.name }}</td></tr>{% endfor %}</tbody></table></div>
+        {% if page.pages > 1 %}<div class="px-3 py-2 border-top small">
+          {% if page.has_prev %}<a href="{{ url_for('stock.product_detail', obj_id=p.id, page=page.prev_num) }}">‹ Mais recentes</a>{% endif %}
+          {% if page.has_next %}<a class="ms-3" href="{{ url_for('stock.product_detail', obj_id=p.id, page=page.next_num) }}">Mais antigos ›</a>{% endif %}</div>{% endif %}
+      {% else %}{{ empty('history', 'Sem movimentos.') }}{% endif %}
+    </div>
+  </div>
+  {% if current_user.can('stock.manage') %}
+  <div class="col-xl-4"><div class="card"><div class="card-header">Registar movimento</div><div class="card-body">
+    <form method="post" action="{{ url_for('stock.adjust', obj_id=p.id) }}" class="row g-2" data-confirm="Registar este movimento? Gera um lançamento contabilístico e não pode ser apagado.">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="col-12"><label class="form-label" for="kind">Tipo</label><select id="kind" name="kind" class="form-select">
+        {% if not has_movements %}<option value="opening">Stock inicial (quantidade existente)</option>{% endif %}
+        <option value="damage">Produto danificado (quantidade perdida)</option>
+        <option value="count">Contagem física (quantidade contada)</option></select></div>
+      <div class="col-6"><label class="form-label" for="quantity">Quantidade</label><input id="quantity" name="quantity" class="form-control text-end" inputmode="decimal" required></div>
+      <div class="col-6"><label class="form-label" for="date">Data</label><input id="date" type="date" name="date" class="form-control" value="{{ today.isoformat() }}"></div>
+      {% if not has_movements %}<div class="col-12"><label class="form-label" for="unit_cost">Custo unitário (só para stock inicial)</label><input id="unit_cost" name="unit_cost" class="form-control text-end" inputmode="decimal" value="{{ '%.2f'|format(p.purchase_price)|replace('.', ',') if p.purchase_price else '' }}"></div>{% endif %}
+      <div class="col-12"><label class="form-label" for="notes">Motivo / observações</label><input id="notes" name="notes" class="form-control" maxlength="300"></div>
+      <div class="col-12"><button class="btn btn-primary w-100"><i data-lucide="save"></i>Registar</button></div>
+    </form>
+  </div></div></div>
+  {% endif %}
+</div>
+{% endblock %}

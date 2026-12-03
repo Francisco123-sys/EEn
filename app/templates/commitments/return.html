@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head %}
+{% block title %}Devolução {{ e.number }}{% endblock %}
+{% block content %}
+{{ page_head('Devolver mercadorias — ' ~ e.number, [("Despesas", url_for('finance.expenses')), (e.number, url_for('finance.expense_detail', expense_id=e.id)), ("Devolução", None)], 'Por pagar ao fornecedor: ' ~ e.balance|money) }}
+<div class="card" style="max-width:900px">
+  <form method="post" data-confirm="Registar a devolução? O stock sai e a dívida é reduzida.">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="table-responsive"><table class="table align-middle">
+      <thead><tr><th>Produto</th><th class="num">Disponível para devolver</th><th class="num">Em stock</th><th style="width:150px">A devolver</th></tr></thead>
+      <tbody>{% for pid, r in rows.items() %}<tr><td>{{ r.product.name }}</td><td class="num">{{ '%g'|format(r.quantity) }}</td><td class="num">{{ r.product.quantity_label }}</td>
+        <td><input name="qty_{{ pid }}" class="form-control form-control-sm text-end" inputmode="decimal" aria-label="Quantidade de {{ r.product.name }}"></td></tr>{% endfor %}</tbody></table></div>
+    <div class="card-body row g-3">
+      <div class="col-md-4"><label class="form-label" for="date">Data</label><input id="date" type="date" name="date" class="form-control" value="{{ today.isoformat() }}"></div>
+      <div class="col-md-8"><label class="form-label" for="reason">Motivo</label><input id="reason" name="reason" class="form-control" maxlength="300" required></div>
+      <div class="col-12"><button class="btn btn-primary"><i data-lucide="undo-2"></i>Registar devolução</button></div>
+    </div>
+  </form>
+</div>
+{% endblock %}

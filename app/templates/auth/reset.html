@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Nova palavra-passe{% endblock %}
+{% block body %}
+<div class="container py-5" style="max-width:460px">
+  <h1 class="h3 fw-bold mb-3">Definir nova palavra-passe</h1>
+  <p class="text-muted">Mínimo de 10 caracteres, com maiúsculas, minúsculas e algarismos.</p>
+  <form method="post" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label class="form-label" for="new">Nova palavra-passe</label>
+    <input id="new" type="password" name="new" class="form-control mb-3" required autocomplete="new-password" maxlength="200">
+    <label class="form-label" for="confirm">Confirmar</label>
+    <input id="confirm" type="password" name="confirm" class="form-control mb-3" required autocomplete="new-password" maxlength="200">
+    <button class="btn btn-primary w-100">Guardar</button>
+  </form>
+</div>
+{% endblock %}

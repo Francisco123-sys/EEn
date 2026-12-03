@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, empty %}
+{% block title %}Reconciliação — {{ bank.name }}{% endblock %}
+{% block content %}
+{% call page_head('Reconciliação bancária — ' ~ bank.name, [("Tesouraria", url_for('treasury.index')), (bank.name, url_for('treasury.account_detail', obj_id=bank.id)), ("Reconciliação", None)], "Associe as linhas do extracto aos lançamentos contabilísticos. A reconciliação automática usa valor igual e data a ±5 dias.") %}
+  {% if current_user.can('treasury.manage') %}
+  <button class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#import-modal"><i data-lucide="upload"></i>Importar extracto CSV</button>
+  <form method="post" action="{{ url_for('treasury.reconciliation_action', obj_id=bank.id, action='automatica') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn btn-outline-primary"><i data-lucide="wand-sparkles"></i>Reconciliar automaticamente</button></form>
+  <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#rec-modal"><i data-lucide="check-check"></i>Registar reconciliação</button>
+  {% endif %}
+{% endcall %}
+<div class="row g-3">
+  <div class="col-xl-7"><div class="card h-100">
+    <div class="card-header d-flex justify-content-between">Extracto bancário <span class="small fw-normal text-muted">{{ txs|rejectattr('matched_line_id')|list|length }} por reconciliar</span></div>
+    {% if txs %}
+    <div class="table-responsive" style="max-height:560px"><table class="table align-middle small">
+      <thead><tr><th>Data</th><th>Descrição</th><th class="num">Valor</th><th>Correspondência</th></tr></thead>
+      <tbody>{% for t in txs %}
+        <tr class="{{ 'opacity-75' if t.matched_line_id }}"><td>{{ t.date|date_pt }}</td><td>{{ t.description }}{% if t.reference %}<div class="text-muted">{{ t.reference }}</div>{% endif %}</td>
+          <td class="num {{ 'text-pos' if t.amount > 0 else 'text-neg' }}">{{ t.amount|money(show_currency=False) }}</td>
+          <td>{% if t.matched_line_id %}
+              <span class="status status-posted">{{ t.matched_line.entry.reference }}</span>
+              {% if current_user.can('treasury.manage') %}<form class="d-inline" method="post" action="{{ url_for('treasury.reconciliation_action', obj_id=bank.id, action='desassociar') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="tx_id" value="{{ t.id }}"><button class="btn btn-sm btn-link p-0 ms-1" title="Desfazer"><i data-lucide="unlink" style="width:14px"></i></button></form>{% endif %}
+            {% elif current_user.can('treasury.manage') %}
+              {% set cands = lines|selectattr('id')|list %}
+              <form class="d-flex gap-1" method="post" action="{{ url_for('treasury.reconciliation_action', obj_id=bank.id, action='associar') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="tx_id" value="{{ t.id }}">
+                <select name="line_id" class="form-select form-select-sm" style="min-width:180px"><option value="">Seleccionar…</option>
+                  {% for l in lines if line_amount(l) == t.amount %}<option value="{{ l.id }}">{{ l.entry.date|date_pt }} {{ l.entry.reference }}</option>{% endfor %}</select>
+                <button class="btn btn-sm btn-outline-primary">OK</button></form>
+            {% else %}<span class="status status-pending">Pendente</span>{% endif %}</td></tr>
+      {% endfor %}</tbody></table></div>
+    {% else %}{{ empty('file-spreadsheet', 'Importe o extracto (CSV) ou registe movimentos manualmente.') }}{% endif %}
+    {% if current_user.can('treasury.manage') %}
+    <div class="card-body border-top"><form method="post" action="{{ url_for('treasury.manual_tx', obj_id=bank.id) }}" class="row g-2 align-items-end small">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="col-sm-3"><label class="form-label">Data</label><input type="date" name="date" class="form-control form-control-sm" value="{{ today.isoformat() }}"></div>
+      <div class="col-sm-4"><label class="form-label">Descrição</label><input name="description" class="form-control form-control-sm" required></div>
+      <div class="col-sm-2"><label class="form-label">Valor (±)</label><input name="amount" class="form-control form-control-sm text-end" required inputmode="decimal"></div>
+      <div class="col-sm-2"><label class="form-label">Ref.</label><input name="reference" class="form-control form-control-sm"></div>
+      <div class="col-sm-1"><button class="btn btn-sm btn-outline-primary w-100">+</button></div>
+    </form></div>{% endif %}
+  </div></div>
+  <div class="col-xl-5">
+    <div class="card"><div class="card-header d-flex justify-content-between">Lançamentos não reconciliados <span class="small fw-normal text-muted">{{ lines|length }}</span></div>
+      {% if lines %}<div class="table-responsive" style="max-height:320px"><table class="table table-sm small align-middle"><thead><tr><th>Data</th><th>Referência</th><th class="num">Valor</th></tr></thead>
+        <tbody>{% for l in lines %}<tr><td>{{ l.entry.date|date_pt }}</td><td><a href="{{ url_for('accounting.entry_detail', entry_id=l.entry_id) }}">{{ l.entry.reference }}</a><div class="text-muted text-truncate" style="max-width:200px">{{ l.entry.description }}</div></td>
+          <td class="num {{ 'text-pos' if line_amount(l) > 0 else 'text-neg' }}">{{ line_amount(l)|money(show_currency=False) }}</td></tr>{% endfor %}</tbody></table></div>
+      {% else %}<div class="card-body small text-muted">Todos os lançamentos estão reconciliados.</div>{% endif %}
+    </div>
+    <div class="card mt-3"><div class="card-header">Reconciliações registadas</div>
+      {% if history %}<div class="table-responsive"><table class="table small"><thead><tr><th>Data</th><th class="num">Extracto</th><th class="num">Contabilidade</th><th class="num">Diferença</th></tr></thead>
+        <tbody>{% for r in history %}<tr><td>{{ r.date|date_pt }}</td><td class="num">{{ r.statement_balance|money(show_currency=False) }}</td><td class="num">{{ r.book_balance|money(show_currency=False) }}</td>
+          <td class="num {{ 'text-neg' if r.difference else 'text-pos' }}">{{ r.difference|money(show_currency=False) }}</td></tr>{% endfor %}</tbody></table></div>
+      {% else %}<div class="card-body small text-muted">Ainda sem reconciliações.</div>{% endif %}
+    </div>
+  </div>
+</div>
+<div class="modal fade" id="import-modal" tabindex="-1" aria-hidden="true"><div class="modal-dialog"><div class="modal-content">
+  <form method="post" action="{{ url_for('treasury.import_statement', obj_id=bank.id) }}" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="modal-header"><h5 class="modal-title">Importar extracto</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body"><p class="small text-muted">CSV UTF-8 com cabeçalho <code>data;descricao;valor;referencia</code> (valor negativo = saída) ou <code>data;descricao;debito;credito;referencia</code>. Datas DD/MM/AAAA ou AAAA-MM-DD. Linhas repetidas são ignoradas.</p>
+      <input type="file" name="file" class="form-control" accept=".csv" required></div>
+    <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-primary">Importar</button></div>
+  </form></div></div></div>
+<div class="modal fade" id="rec-modal" tabindex="-1" aria-hidden="true"><div class="modal-dialog"><div class="modal-content">
+  <form method="post" action="{{ url_for('treasury.reconciliation_action', obj_id=bank.id, action='fechar') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="modal-header"><h5 class="modal-title">Registar reconciliação</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body row g-3">
+      <div class="col-6"><label class="form-label">Data do extracto</label><input type="date" name="date" class="form-control" value="{{ today.isoformat() }}"></div>
+      <div class="col-6"><label class="form-label">Saldo do extracto</label><input name="statement_balance" class="form-control text-end" inputmode="decimal" required></div>
+      <div class="col-12"><label class="form-label">Notas</label><input name="notes" class="form-control" maxlength="500"></div>
+      <p class="small text-muted mb-0">Saldo contabilístico actual: {{ book|money }}. A diferença considera os lançamentos e movimentos ainda não reconciliados.</p>
+    </div>
+    <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-primary">Registar</button></div>
+  </form></div></div></div>
+{% endblock %}

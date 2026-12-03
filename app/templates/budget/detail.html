@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, export_link, badge, empty %}
+{% block title %}{{ b.name }}{% endblock %}
+{% block content %}
+{% call page_head(b.name ~ ' ' ~ b.year, [("Orçamento", url_for('budget.index')), (b.name, None)], (elapsed ~ ' de 12 meses decorridos. Pro-rata = dotação × meses decorridos ÷ 12; previsão de fecho por extrapolação linear.')) %}
+  {{ export_link('budget.detail', ('pdf','xlsx','csv')) }}
+  {% if b.status == 'draft' and current_user.can('budget.manage') %}
+  <form method="post" action="{{ url_for('budget.approve', budget_id=b.id) }}" data-confirm="Aprovar o orçamento? Deixa de poder ser alterado."><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-success"><i data-lucide="check"></i>Aprovar</button></form>{% endif %}
+{% endcall %}
+<div class="row g-3 mb-3">
+  {% for kind, label in [('expense', 'Gastos'), ('revenue', 'Rendimentos')] %}{% set t = totals[kind] %}{% if t.budget %}
+  <div class="col-md-6"><div class="card kpi"><div class="kpi-label">{{ label }} — {{ badge('approved' if b.status == 'approved' else 'draft', 'Aprovado' if b.status == 'approved' else 'Rascunho') }}</div>
+    <div class="kpi-value">{{ t.actual|money }} <span class="fs-6 text-muted fw-normal">de {{ t.budget|money }}</span></div>
+    <div class="kpi-sub">Previsão de fecho: {{ t.forecast|money }} ({{ (t.forecast * 100 / t.budget)|int }}% da dotação)</div></div></div>{% endif %}{% endfor %}
+</div>
+{% if rows %}
+<div class="card mb-3"><div class="card-header">Execução por rubrica</div>
+  <div class="table-responsive"><table class="table table-hover align-middle">
+    <thead><tr><th>Rubrica</th><th class="num">Orçamento</th><th class="num">Pro-rata</th><th class="num">Realizado</th><th class="num">Desvio</th><th style="width:170px">Execução</th><th class="num">Previsão</th></tr></thead>
+    <tbody>{% for r in rows %}<tr><td>{{ r.item.account.code }} {{ r.item.account.name }}{% if r.item.cost_center %}<div class="small text-muted">{{ r.item.cost_center.name }}</div>{% endif %}</td>
+      <td class="num">{{ r.budget|money(show_currency=False) }}</td><td class="num">{{ r.prorata|money(show_currency=False) }}</td><td class="num">{{ r.actual|money(show_currency=False) }}</td>
+      <td class="num {{ 'text-neg' if (r.kind == 'expense' and r.deviation > 0) or (r.kind == 'revenue' and r.deviation < 0) else 'text-pos' }}">{{ r.deviation|money(show_currency=False) }}</td>
+      <td><div class="progress" style="height:8px"><div class="progress-bar {{ 'bg-danger' if r.alert == 'over' else ('bg-warning' if r.alert == 'warn' else 'bg-success') }}" style="width:{{ [r.pct, 100]|min }}%"></div></div>
+        <span class="small {{ 'text-neg' if r.alert == 'over' }}">{{ r.pct }}%{% if r.alert == 'over' %} · excedido{% elif r.alert == 'warn' %} · desvio{% endif %}</span></td>
+      <td class="num">{{ r.forecast|money(show_currency=False) }}</td></tr>{% endfor %}</tbody>
+  </table></div></div>
+<div class="card mb-3"><div class="card-header">Previsto vs realizado (maiores rubricas de gastos)</div><div class="card-body"><div class="chart-box"><canvas id="budget-chart" role="img" aria-label="Orçamento versus realizado"></canvas></div></div></div>
+{% set top = rows|selectattr('kind', 'equalto', 'expense')|sort(attribute='budget', reverse=True)|list %}{% set top = top[:10] %}
+<script type="application/json" id="budget-data">{{ {'labels': top|map(attribute='item.account.name')|list, 'budget': top|map(attribute='budget')|map('string')|list, 'prorata': top|map(attribute='prorata')|map('string')|list, 'actual': top|map(attribute='actual')|map('string')|list}|tojson }}</script>
+{% endif %}
+{% if b.status == 'draft' and current_user.can('budget.manage') %}
+<div class="card"><div class="card-header d-flex justify-content-between align-items-center">Rubricas (valor anual)<button type="button" class="btn btn-sm btn-outline-primary" id="add-bi"><i data-lucide="plus"></i>Linha</button></div>
+  <form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="table-responsive"><table class="table align-middle"><thead><tr><th>Conta</th><th>Centro de custos</th><th style="width:200px">Valor anual</th><th></th></tr></thead>
+      <tbody id="bi-body">{% for i in b.items %}<tr>
+        <td><select name="bi_account" class="form-select form-select-sm">{% for aid, label in accounts %}<option value="{{ aid }}" {{ 'selected' if aid == i.account_id }}>{{ label }}</option>{% endfor %}</select></td>
+        <td><select name="bi_cost_center" class="form-select form-select-sm">{% for cid, label in cost_centers %}<option value="{{ cid or '' }}" {{ 'selected' if cid == i.cost_center_id }}>{{ label }}</option>{% endfor %}</select></td>
+        <td><input name="bi_amount" class="form-control form-control-sm text-end" value="{{ '%.2f'|format(i.amount)|replace('.', ',') }}"></td>
+        <td><button type="button" class="btn btn-sm btn-light" data-remove-row><i data-lucide="trash-2"></i></button></td></tr>{% endfor %}</tbody></table></div>
+    <div class="card-body border-top"><button class="btn btn-primary"><i data-lucide="save"></i>Gravar rubricas</button></div>
+  </form></div>
+<template id="bi-template"><tr>
+  <td><select name="bi_account" class="form-select form-select-sm"><option value="">Seleccionar…</option>{% for aid, label in accounts %}<option value="{{ aid }}">{{ label }}</option>{% endfor %}</select></td>
+  <td><select name="bi_cost_center" class="form-select form-select-sm">{% for cid, label in cost_centers %}<option value="{{ cid or '' }}">{{ label }}</option>{% endfor %}</select></td>
+  <td><input name="bi_amount" class="form-control form-control-sm text-end" placeholder="0,00"></td>
+  <td><button type="button" class="btn btn-sm btn-light" data-remove-row><i data-lucide="trash-2"></i></button></td></tr></template>
+{% elif not rows %}<div class="card">{{ empty('target', 'Sem rubricas.') }}</div>{% endif %}
+{% endblock %}
+{% block scripts %}<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.js"></script><script src="{{ url_for('static', filename='js/charts.js') }}"></script><script src="{{ url_for('static', filename='js/rows.js') }}"></script>{% endblock %}

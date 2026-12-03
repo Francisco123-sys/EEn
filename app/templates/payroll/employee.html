@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, attachments, empty %}
+{% block title %}{{ e.name }}{% endblock %}
+{% block content %}
+{% call page_head(e.name, [("Colaboradores", url_for('payroll.employees_list')), (e.code, None)], e.position ~ ' · ' ~ e.contract_label) %}
+  {% if current_user.can('payroll.manage') %}<a class="btn btn-outline-primary" href="{{ url_for('payroll.employees_form', obj_id=e.id) }}"><i data-lucide="pencil"></i>Editar</a>{% endif %}
+{% endcall %}
+<div class="row g-3">
+  <div class="col-xl-4"><div class="card"><div class="card-header">Dados contratuais</div><div class="card-body small">
+    {% for k, v in [('N.º', e.code), ('NUIT', e.nuit), ('N.º INSS', e.inss_number), ('Departamento', e.department.name if e.department else None), ('Centro de custos', e.cost_center.name if e.cost_center else None), ('Admissão', e.hire_date|date_pt), ('Fim do contrato', e.end_date|date_pt if e.end_date else None), ('Salário base', e.base_salary|money), ('Subsídios fixos', e.allowances|money), ('Dependentes', e.dependents), ('Conta bancária', e.bank_details), ('Contacto', e.phone or e.email)] %}
+    <div class="d-flex justify-content-between gap-3 py-1 border-bottom"><span class="text-muted">{{ k }}</span><span class="text-end">{{ v or '—' }}</span></div>{% endfor %}
+  </div></div>
+  {{ attachments(documents, 'employee', e.id, current_user.can('payroll.manage'), 'Contrato e documentos') }}</div>
+  <div class="col-xl-8"><div class="card"><div class="card-header">Histórico salarial</div>
+    {% if history %}<div class="table-responsive"><table class="table align-middle small">
+      <thead><tr><th>Período</th><th class="num">Base</th><th class="num">Bruto</th><th class="num">INSS</th><th class="num">IRPS</th><th class="num">Líquido</th><th></th></tr></thead>
+      <tbody>{% for i in history %}<tr><td><a href="{{ url_for('payroll.payroll_detail', payroll_id=i.payroll_id) }}">{{ i.payroll.label }}</a></td><td class="num">{{ i.base_salary|money(show_currency=False) }}</td>
+        <td class="num">{{ i.gross|money(show_currency=False) }}</td><td class="num">{{ i.inss_employee|money(show_currency=False) }}</td><td class="num">{{ i.irps|money(show_currency=False) }}</td>
+        <td class="num fw-semibold">{{ i.net|money(show_currency=False) }}</td><td><a class="btn btn-sm btn-light" target="_blank" rel="noopener" href="{{ url_for('payroll.payslip', payroll_id=i.payroll_id, item_id=i.id) }}"><i data-lucide="file-text"></i></a></td></tr>{% endfor %}</tbody>
+    </table></div>{% else %}{{ empty('wallet', 'Sem processamentos.') }}{% endif %}
+  </div></div>
+</div>
+{% endblock %}

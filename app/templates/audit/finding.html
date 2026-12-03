@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, field, badge, attachments %}
+{% block title %}{{ f.code }}{% endblock %}
+{% block content %}
+{% call page_head(f.code ~ ' — ' ~ f.title, [("Auditorias", url_for('audit.index')), (f.audit.code, url_for('audit.detail', audit_id=f.audit_id)), (f.code, None)]) %}
+  {% if f.status != 'closed' and current_user.can('audit.manage') %}<a class="btn btn-outline-primary" href="{{ url_for('audit.finding_form', finding_id=f.id) }}"><i data-lucide="pencil"></i>Editar</a>{% endif %}
+{% endcall %}
+{# Fluxo de estados #}
+<div class="card mb-3"><div class="card-body d-flex flex-wrap gap-2 align-items-center small">
+  {% for k, v in statuses.items() %}<span class="status {{ 'status-posted' if k == f.status else 'status-draft' }}">{{ v }}</span>{% if not loop.last %}<i data-lucide="chevron-right" style="width:14px" class="text-muted"></i>{% endif %}{% endfor %}
+</div></div>
+<div class="row g-3">
+  <div class="col-xl-8">
+    <div class="card"><div class="card-body">
+      <div class="d-flex flex-wrap gap-4 mb-3"><div><div class="small text-muted">Risco</div>{{ badge(f.risk_level, f.risk_label) }}</div><div><div class="small text-muted">Estado</div>{{ badge(f.status, f.status_label) }}</div>
+        <div><div class="small text-muted">Responsável</div>{{ f.responsible or '—' }}</div><div><div class="small text-muted">Prazo</div><span class="{{ 'text-neg' if f.is_overdue }}">{{ f.due_date|date_pt }}</span></div></div>
+      {% for label, text in [('Critério', f.criteria), ('Condição encontrada', f.condition), ('Causa', f.cause), ('Consequência', f.consequence), ('Recomendação', f.recommendation), ('Resposta da gestão', f.management_response), ('Acção correctiva', f.corrective_action)] %}
+      <h6 class="mt-3 mb-1">{{ label }}</h6><p class="small mb-0" style="white-space:pre-line">{{ text or '—' }}</p>{% endfor %}
+      {% if f.verified_by %}<div class="alert alert-success small mt-3 mb-0">Verificado e encerrado por {{ f.verified_by.name }} em {{ f.verified_at|datetime_pt }}: {{ f.verification_notes }}</div>{% endif %}
+    </div></div>
+    {% if f.status in ['confirmed', 'implementing'] and current_user.can('audit.respond') %}
+    <div class="card mt-3"><div class="card-header">Resposta da gestão</div><div class="card-body">
+      <form method="post" action="{{ url_for('audit.finding_response', finding_id=f.id) }}" class="row g-3" novalidate>{{ rform.hidden_tag() }}
+        {{ field(rform.management_response, 'col-md-6') }}{{ field(rform.corrective_action, 'col-md-6') }}{{ field(rform.responsible, 'col-md-6') }}{{ field(rform.due_date, 'col-md-6') }}
+        <div class="col-12"><button class="btn btn-primary">Registar resposta</button></div></form></div></div>{% endif %}
+    <div class="card mt-3"><div class="card-header">Acções de seguimento</div>
+      {% if f.recommendations %}<ul class="list-group list-group-flush small">{% for r in f.recommendations %}
+        <li class="list-group-item d-flex justify-content-between align-items-center gap-2" style="background:transparent">
+          <span>{{ r.text }}<div class="text-muted">{{ r.owner or '—' }} · prazo <span class="{{ 'text-neg' if r.is_overdue }}">{{ r.due_date|date_pt }}</span></div></span>
+          {% if current_user.can('audit.respond') or current_user.can('audit.manage') %}
+          <form method="post" action="{{ url_for('audit.recommendation_update', rec_id=r.id) }}" class="d-flex gap-1"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <select name="status" class="form-select form-select-sm" style="width:auto">{% for k, v in [('pending','Pendente'),('in_progress','Em curso'),('done','Concluída')] %}<option value="{{ k }}" {{ 'selected' if r.status == k }}>{{ v }}</option>{% endfor %}</select>
+            <button class="btn btn-sm btn-outline-primary">OK</button></form>{% else %}{{ badge(r.status, r.status) }}{% endif %}
+        </li>{% endfor %}</ul>{% else %}<div class="card-body small text-muted">Sem acções.</div>{% endif %}
+      {% if current_user.can('audit.manage') and f.status != 'closed' %}
+      <div class="card-body border-top"><form method="post" action="{{ url_for('audit.recommendation_new', finding_id=f.id) }}" class="row g-2">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="col-md-6"><input name="text" class="form-control form-control-sm" placeholder="Acção" required></div>
+        <div class="col-md-3"><input name="owner" class="form-control form-control-sm" placeholder="Responsável"></div>
+        <div class="col-md-2"><input type="date" name="due_date" class="form-control form-control-sm"></div>
+        <div class="col-md-1"><button class="btn btn-sm btn-outline-primary w-100">+</button></div></form></div>{% endif %}
+    </div>
+  </div>
+  <div class="col-xl-4">
+    {% if transitions %}
+    <div class="card"><div class="card-header">Mudar estado</div><div class="card-body">
+      <form method="post" action="{{ url_for('audit.finding_status', finding_id=f.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <select name="status" class="form-select mb-2">{% for s in transitions %}<option value="{{ s }}">{{ statuses[s] }}</option>{% endfor %}</select>
+        <textarea name="notes" class="form-control mb-2" rows="2" placeholder="{{ 'Verificação da medida correctiva (obrigatório para encerrar)' if 'closed' in transitions else 'Observações' }}"></textarea>
+        <button class="btn btn-primary w-100">Actualizar</button></form>
+      {% if f.status == 'verifying' and 'closed' not in transitions %}<div class="small text-muted mt-2">O encerramento exige um auditor autorizado.</div>{% endif %}
+    </div></div>{% endif %}
+    <div class="card mt-3"><div class="card-header">Evidências</div>
+      {% if f.evidence %}<ul class="list-group list-group-flush small">{% for ev in f.evidence %}
+        <li class="list-group-item" style="background:transparent">{{ ev.description }}<div>{% if ev.document %}<a href="{{ url_for('documents.detail', doc_id=ev.document_id) }}"><i data-lucide="paperclip" style="width:13px"></i> {{ ev.document.title }}</a>{% else %}<span class="status status-pending">Pedida</span>
+          {% if current_user.can('audit.manage') %}<form method="post" action="{{ url_for('audit.evidence_attach', ev_id=ev.id) }}" class="d-flex gap-1 mt-1"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <select name="document_id" class="form-select form-select-sm">{% for d in company_docs %}<option value="{{ d.id }}">{{ d.title }}</option>{% endfor %}</select><button class="btn btn-sm btn-outline-primary">Associar</button></form>{% endif %}{% endif %}</div></li>{% endfor %}</ul>
+      {% else %}<div class="card-body small text-muted">Sem evidências.</div>{% endif %}
+      {% if current_user.can('audit.manage') %}<div class="card-body border-top"><form method="post" action="{{ url_for('audit.evidence_new', finding_id=f.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input name="description" class="form-control form-control-sm mb-2" placeholder="Descrição da evidência / pedido" required>
+        <select name="document_id" class="form-select form-select-sm mb-2"><option value="">— Pedir evidência (sem documento) —</option>{% for d in company_docs %}<option value="{{ d.id }}">{{ d.title }}</option>{% endfor %}</select>
+        <button class="btn btn-sm btn-outline-primary w-100">Registar</button></form></div>{% endif %}
+    </div>
+    {{ attachments(documents, 'audit_finding', f.id, current_user.can('audit.manage'), 'Anexos da constatação') }}
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, empty %}
+{% block title %}Despesas recorrentes{% endblock %}
+{% block content %}
+{% call page_head('Despesas recorrentes', [("Despesas", url_for('finance.expenses')), ("Recorrentes", None)], 'Geram despesas mensais em rascunho, que depois são submetidas para aprovação.') %}
+  {% if current_user.can('finance.manage') %}<form method="post" action="{{ url_for('commitments.recurring_generate') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-primary"><i data-lucide="refresh-cw"></i>Gerar despesas em falta</button></form>{% endif %}
+{% endcall %}
+<div class="card mb-3">
+  {% if items %}<div class="table-responsive"><table class="table align-middle small">
+    <thead><tr><th>Descrição</th><th>Fornecedor</th><th>Conta</th><th class="num">Valor + IVA</th><th>Próxima</th><th>Estado</th><th></th></tr></thead>
+    <tbody>{% for r in items %}<tr><td>{{ r.description }}</td><td>{{ r.supplier.name if r.supplier else '—' }}</td><td>{{ r.expense_account.code }}</td>
+      <td class="num">{{ (r.net + r.tax_amount)|money }}</td><td>{{ r.next_date|date_pt }}</td><td>{{ 'Activa' if r.is_active else 'Suspensa' }}</td>
+      <td class="text-end">{% if current_user.can('finance.manage') %}<form method="post" action="{{ url_for('commitments.recurring_toggle', item_id=r.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-light">{{ 'Suspender' if r.is_active else 'Reactivar' }}</button></form>{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+  {% else %}{{ empty('repeat', 'Sem despesas recorrentes.') }}{% endif %}
+</div>
+{% if current_user.can('finance.manage') %}
+<div class="card"><div class="card-header">Nova despesa recorrente</div><div class="card-body">
+  <form method="post" class="row g-3">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="col-md-6"><label class="form-label" for="description">Descrição</label><input id="description" name="description" class="form-control" maxlength="250" required placeholder="Renda da loja"></div>
+    <div class="col-md-3"><label class="form-label" for="supplier_id">Fornecedor</label><select id="supplier_id" name="supplier_id" class="form-select">{% for v, n in suppliers %}<option value="{{ v or '' }}">{{ n }}</option>{% endfor %}</select></div>
+    <div class="col-md-3"><label class="form-label" for="expense_account_id">Conta de gastos</label><select id="expense_account_id" name="expense_account_id" class="form-select">{% for v, n in accounts %}<option value="{{ v }}">{{ n }}</option>{% endfor %}</select></div>
+    <div class="col-md-3"><label class="form-label" for="net">Valor sem IVA</label><input id="net" name="net" class="form-control text-end" inputmode="decimal" required></div>
+    <div class="col-md-3"><label class="form-label" for="tax_amount">IVA</label><input id="tax_amount" name="tax_amount" class="form-control text-end" inputmode="decimal" value="0,00"></div>
+    <div class="col-md-3"><label class="form-label" for="start">Data da primeira</label><input id="start" type="date" name="start" class="form-control" value="{{ today.isoformat() }}" required></div>
+    <div class="col-md-3"><label class="form-label" for="due_days">Prazo de pagamento (dias)</label><input id="due_days" type="number" name="due_days" class="form-control" value="0" min="0" max="365"></div>
+    <div class="col-12"><button class="btn btn-outline-primary"><i data-lucide="save"></i>Gravar</button></div>
+  </form>
+</div></div>
+{% endif %}
+{% endblock %}

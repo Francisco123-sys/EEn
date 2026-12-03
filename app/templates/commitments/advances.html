@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, empty %}
+{% block title %}Adiantamentos salariais{% endblock %}
+{% block content %}
+{{ page_head('Adiantamentos salariais', [("Salários", url_for('payroll.payrolls')), ("Adiantamentos", None)], 'O desconto é aplicado nas folhas criadas depois do registo.') }}
+<div class="card mb-3">
+  {% if items %}<div class="table-responsive"><table class="table align-middle small">
+    <thead><tr><th>Data</th><th>Colaborador</th><th class="num">Valor</th><th class="num">Prestação</th><th class="num">Recuperado</th><th class="num">Em dívida</th><th>Lançamento</th></tr></thead>
+    <tbody>{% for a in items %}<tr><td>{{ a.date|date_pt }}</td><td>{{ a.employee.name }}{% if a.notes %}<div class="text-muted">{{ a.notes }}</div>{% endif %}</td>
+      <td class="num">{{ a.amount|money(show_currency=False) }}</td><td class="num">{{ a.installment|money(show_currency=False) }}</td><td class="num">{{ a.recovered|money(show_currency=False) }}</td>
+      <td class="num fw-semibold">{{ a.outstanding|money(show_currency=False) }}</td><td>{{ a.entry.reference if a.entry else '—' }}</td></tr>{% endfor %}</tbody></table></div>
+  {% else %}{{ empty('hand-coins', 'Sem adiantamentos.') }}{% endif %}
+</div>
+{% if current_user.can('payroll.manage') %}
+<div class="card"><div class="card-header">Novo adiantamento</div><div class="card-body">
+  <form method="post" class="row g-3" data-confirm="Registar o adiantamento? Sai dinheiro da conta seleccionada.">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="col-md-4"><label class="form-label" for="employee_id">Colaborador</label><select id="employee_id" name="employee_id" class="form-select" required>{% for e in employees %}<option value="{{ e.id }}">{{ e.name }}</option>{% endfor %}</select></div>
+    <div class="col-md-2"><label class="form-label" for="date">Data</label><input id="date" type="date" name="date" class="form-control" value="{{ today.isoformat() }}"></div>
+    <div class="col-md-3"><label class="form-label" for="amount">Valor</label><input id="amount" name="amount" class="form-control text-end" inputmode="decimal" required></div>
+    <div class="col-md-3"><label class="form-label" for="installment">Desconto por mês</label><input id="installment" name="installment" class="form-control text-end" inputmode="decimal" required></div>
+    <div class="col-md-4"><label class="form-label" for="bank_account_id">Pago de</label><select id="bank_account_id" name="bank_account_id" class="form-select">{% for v, n in banks %}<option value="{{ v }}">{{ n }}</option>{% endfor %}</select></div>
+    <div class="col-md-8"><label class="form-label" for="notes">Observações</label><input id="notes" name="notes" class="form-control" maxlength="300"></div>
+    <div class="col-12"><button class="btn btn-primary"><i data-lucide="save"></i>Registar</button></div>
+  </form>
+</div></div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head %}
+{% block title %}Saúde financeira{% endblock %}
+{% block content %}
+{{ page_head("Indicador de saúde financeira", [("Relatórios", url_for('reports.index')), ("Saúde financeira", None)], "Indicador informativo (0–100) calculado com os dados registados. Não é uma notação de crédito nem substitui a análise de um profissional.") }}
+<div class="row g-3">
+  <div class="col-xl-4"><div class="card h-100"><div class="card-body text-center">
+    <div class="chart-box sm" style="height:170px"><canvas id="health-gauge" role="img" aria-label="Pontuação de saúde financeira"></canvas></div>
+    <div style="margin-top:-70px">
+      {% if data.score is not none %}<div class="display-5 fw-bold">{{ data.score }}</div><div class="fw-semibold">{{ band[1] }}</div>
+      {% else %}<div class="fs-4 fw-bold text-muted">Dados insuficientes</div><div class="small text-muted">São necessários pelo menos 4 indicadores com dados e 50% do peso total.</div>{% endif %}
+    </div>
+    <div class="small text-muted mt-3">Peso com dados: {{ data.available_weight }} de {{ data.total_weight }}</div>
+  </div></div></div>
+  <div class="col-xl-8"><div class="card h-100"><div class="card-header">Evolução (últimos 6 meses)</div>
+    <div class="card-body"><div class="chart-box sm"><canvas id="health-history" role="img" aria-label="Histórico da pontuação"></canvas></div>
+      <div class="small text-muted">Meses sem pontuação: dados insuficientes nessa data.</div></div></div></div>
+</div>
+<div class="card mt-3"><div class="card-header">Componentes, metodologia e fontes</div>
+  <form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="table-responsive"><table class="table align-middle">
+    <thead><tr><th>Indicador</th><th style="width:200px">Pontuação</th><th>Valor</th><th>Metodologia</th><th>Fonte</th><th style="width:90px">Peso</th></tr></thead>
+    <tbody>{% for key, meta in components.items() %}{% set label, method, source = meta %}{% set sc, detail = data.components[key] %}
+      <tr><td class="fw-semibold">{{ label }}</td>
+        <td>{% if sc is not none %}<div class="progress" style="height:8px"><div class="progress-bar {{ 'bg-success' if sc >= 75 else ('bg-warning' if sc >= 50 else 'bg-danger') }}" style="width:{{ sc }}%"></div></div><span class="small">{{ sc }}/100</span>{% else %}<span class="small text-muted">Sem dados</span>{% endif %}</td>
+        <td class="small">{{ detail }}</td><td class="small text-muted">{{ method }}</td><td class="small text-muted">{{ source }}</td>
+        <td>{% if current_user.can('admin.settings') %}<input type="number" name="{{ key }}" min="0" max="100" class="form-control form-control-sm" value="{{ data.weights.get(key, 0) }}">{% else %}{{ data.weights.get(key, 0) }}{% endif %}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  <div class="card-body border-top small text-muted d-flex flex-wrap justify-content-between gap-2">
+    <span><strong>Limitações:</strong> depende da qualidade e completude dos registos; não considera garantias, contingências, sazonalidade nem informação fora do sistema; limiares de referência genéricos e configuráveis.</span>
+    {% if current_user.can('admin.settings') %}<button class="btn btn-sm btn-outline-primary">Guardar pesos</button>{% endif %}
+  </div></form>
+</div>
+<script type="application/json" id="health-data">{{ {'score': data.score, 'history': history}|tojson }}</script>
+{% endblock %}
+{% block scripts %}<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.js"></script><script src="{{ url_for('static', filename='js/charts.js') }}"></script>{% endblock %}

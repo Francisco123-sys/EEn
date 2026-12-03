@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, badge, attachments %}
+{% block title %}{{ e.number }}{% endblock %}
+{% block content %}
+{% macro act(name, label, icon, cls='btn-primary', confirm=None) -%}
+<form method="post" action="{{ url_for('finance.expense_action', expense_id=e.id, action=name) }}" {% if confirm %}data-confirm="{{ confirm }}"{% endif %}>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn {{ cls }}"><i data-lucide="{{ icon }}"></i>{{ label }}</button></form>
+{%- endmacro %}
+{% call page_head('Despesa ' ~ e.number, [("Despesas", url_for('finance.expenses')), (e.number, None)], e.description) %}
+  {% if current_user.can('finance.manage') %}
+    {% if e.status in ['draft', 'rejected'] %}
+      <a class="btn btn-outline-primary" href="{{ url_for('finance.expense_form', expense_id=e.id) }}"><i data-lucide="pencil"></i>Editar</a>
+      {{ act('eliminar', 'Eliminar', 'trash-2', 'btn-outline-danger', 'Eliminar esta despesa?') }}
+    {% endif %}
+    {% if e.status == 'draft' %}{{ act('submeter', 'Submeter para aprovação', 'send') }}{% endif %}
+    {% if e.status == 'rejected' %}{{ act('reabrir', 'Reabrir como rascunho', 'rotate-ccw', 'btn-outline-secondary') }}{% endif %}
+    {% if e.items and e.status in ['approved', 'partial'] and current_user.can('stock.manage') %}<a class="btn btn-outline-secondary" href="{{ url_for('commitments.supplier_return', expense_id=e.id) }}"><i data-lucide="undo-2"></i>Devolver mercadorias</a>{% endif %}
+    {% if e.status in ['approved', 'partial'] %}<button class="btn btn-success" data-bs-toggle="modal" data-bs-target="#pay-modal"><i data-lucide="banknote"></i>Registar pagamento</button>{% endif %}
+  {% endif %}
+  {% if e.status == 'pending' and current_user.can('accounting.approve') and e.created_by_id != current_user.id %}
+    <button class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#reject-modal"><i data-lucide="x"></i>Rejeitar</button>
+    <form method="post" action="{{ url_for('finance.expense_action', expense_id=e.id, action='aprovar') }}" data-confirm="Aprovar a despesa {{ e.number }} ({{ e.total|money }})?">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="comment" value="">
+      <button class="btn btn-success"><i data-lucide="check"></i>Aprovar (nível {{ approvals|selectattr('decision', 'equalto', 'approved')|list|length + 1 }}/{{ e.required_approvals }})</button></form>
+  {% endif %}
+{% endcall %}
+{% if e.budget_warning %}<div class="alert alert-warning small"><i data-lucide="alert-triangle" style="width:16px"></i> {{ e.budget_warning }}</div>{% endif %}
+{% if e.status in ['approved','partial','paid'] and not has_document %}<div class="alert alert-warning small"><i data-lucide="file-warning" style="width:16px"></i> Despesa aprovada sem comprovativo anexado.</div>{% endif %}
+<div class="row g-3">
+  <div class="col-xl-8">
+    <div class="card"><div class="card-body">
+      <div class="row g-3 small">
+        <div class="col-sm-4"><div class="text-muted">Estado</div>{{ badge(e.status, e.status_label) }}</div>
+        <div class="col-sm-4"><div class="text-muted">Fornecedor</div>{% if e.supplier %}<a class="fw-semibold" href="{{ url_for('finance.supplier_detail', obj_id=e.supplier_id) }}">{{ e.supplier.name }}</a>{% else %}—{% endif %}</div>
+        <div class="col-sm-4"><div class="text-muted">Documento do fornecedor</div><div class="fw-semibold">{{ e.supplier_doc or '—' }}</div></div>
+        <div class="col-sm-4"><div class="text-muted">Data / vencimento</div><div class="fw-semibold">{{ e.date|date_pt }} · <span class="{{ 'text-neg' if e.is_overdue }}">{{ e.due_date|date_pt }}</span></div></div>
+        <div class="col-sm-4"><div class="text-muted">Conta</div><div class="fw-semibold">{{ e.expense_account.code }} {{ e.expense_account.name }}</div></div>
+        <div class="col-sm-4"><div class="text-muted">Centro de custos</div><div class="fw-semibold">{{ e.cost_center.name if e.cost_center else '—' }}</div></div>
+        <div class="col-sm-4"><div class="text-muted">Líquido</div><div class="fw-semibold">{{ e.net|money }}</div></div>
+        <div class="col-sm-4"><div class="text-muted">IVA</div><div class="fw-semibold">{{ e.tax_amount|money }}</div></div>
+        <div class="col-sm-4"><div class="text-muted">Total / por pagar</div><div class="fw-bold">{{ e.total|money }} · {{ e.balance|money }}</div></div>
+        {% if e.entry %}<div class="col-sm-4"><div class="text-muted">Lançamento</div><a href="{{ url_for('accounting.entry_detail', entry_id=e.entry.id) }}">{{ e.entry.reference }}</a></div>{% endif %}
+        <div class="col-sm-4"><div class="text-muted">Registada por</div>{{ e.created_by.name }}</div>
+      </div>
+    </div></div>
+    {% if e.items %}<div class="card mt-3"><div class="card-header">Mercadorias {{ '(entraram em stock)' if e.status in ['approved','partial','paid'] else '(entram em stock após aprovação)' }}</div>
+      <div class="table-responsive"><table class="table table-sm small"><thead><tr><th>Produto</th><th class="num">Qtd.</th><th class="num">Custo unit.</th><th class="num">Total</th></tr></thead>
+      <tbody>{% for i in e.items %}<tr><td>{% if current_user.can('stock.view') %}<a href="{{ url_for('stock.product_detail', obj_id=i.product_id) }}">{{ i.product.name }}</a>{% else %}{{ i.product.name }}{% endif %}</td>
+        <td class="num">{{ '%g'|format(i.quantity) }} {{ i.product.unit }}</td><td class="num">{{ i.unit_cost|money(show_currency=False) }}</td><td class="num">{{ i.total|money(show_currency=False) }}</td></tr>{% endfor %}</tbody></table></div></div>{% endif %}
+    {% if e.returns %}<div class="card mt-3"><div class="card-header">Devoluções ao fornecedor</div><ul class="list-group list-group-flush small">
+      {% for r in e.returns %}<li class="list-group-item d-flex justify-content-between" style="background:transparent"><span>{{ r.date|date_pt }} · {{ r.reason }}</span><span>{{ r.total|money }}</span></li>{% endfor %}</ul></div>{% endif %}
+    <div class="card mt-3"><div class="card-header">Aprovações ({{ e.required_approvals }} nível(is) exigido(s))</div>
+      <div class="card-body">{% if approvals %}<ul class="timeline">{% for a in approvals %}
+        <li><div class="fw-semibold">Nível {{ a.level }} — {{ 'Aprovada' if a.decision == 'approved' else 'Rejeitada' }}</div>
+          <div class="text-muted">{{ a.approver.name }} · {{ a.created_at|datetime_pt }}</div>{% if a.comment %}<div>«{{ a.comment }}»</div>{% endif %}</li>
+      {% endfor %}</ul>{% else %}<div class="small text-muted">Sem decisões registadas.</div>{% endif %}</div></div>
+    {% if e.payments %}<div class="card mt-3"><div class="card-header">Pagamentos</div><ul class="list-group list-group-flush small">
+      {% for p in e.payments %}<li class="list-group-item d-flex justify-content-between" style="background:transparent"><a href="{{ url_for('finance.payment_detail', payment_id=p.id) }}">{{ p.number }}</a><span>{{ p.date|date_pt }} · {{ p.method_label }}</span><span class="{{ 'text-decoration-line-through' if p.status == 'cancelled' }}">{{ p.amount|money }}</span></li>{% endfor %}
+    </ul></div>{% endif %}
+  </div>
+  <div class="col-xl-4">{{ attachments(documents, 'expense', e.id, current_user.can('finance.manage')) }}</div>
+</div>
+
+<div class="modal fade" id="reject-modal" tabindex="-1" aria-hidden="true"><div class="modal-dialog"><div class="modal-content">
+  <form method="post" action="{{ url_for('finance.expense_action', expense_id=e.id, action='rejeitar') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="modal-header"><h5 class="modal-title">Rejeitar {{ e.number }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body"><label class="form-label">Motivo</label><textarea name="reason" class="form-control" rows="3" required></textarea></div>
+    <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-danger">Rejeitar</button></div>
+  </form></div></div></div>
+<div class="modal fade" id="pay-modal" tabindex="-1" aria-hidden="true"><div class="modal-dialog"><div class="modal-content">
+  <form method="post" action="{{ url_for('finance.expense_action', expense_id=e.id, action='pagar') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="modal-header"><h5 class="modal-title">Pagamento — {{ e.number }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body row g-3">
+      <div class="col-6"><label class="form-label">Data</label><input type="date" name="date" class="form-control" value="{{ today.isoformat() }}"></div>
+      <div class="col-6"><label class="form-label">Valor</label><input name="amount" class="form-control text-end" inputmode="decimal" value="{{ '%.2f'|format(e.balance)|replace('.', ',') }}"></div>
+      <div class="col-6"><label class="form-label">Meio</label><select name="method" class="form-select">{% for k, v in methods.items() %}<option value="{{ k }}" {{ 'selected' if k == 'transfer' }}>{{ v }}</option>{% endfor %}</select></div>
+      <div class="col-6"><label class="form-label">Pago de</label><select name="bank_account_id" class="form-select">{% for bid, name in banks %}<option value="{{ bid }}">{{ name }}</option>{% endfor %}</select></div>
+      <div class="col-12"><label class="form-label">Referência</label><input name="reference" class="form-control" maxlength="100"></div>
+    </div>
+    <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-success">Registar pagamento</button></div>
+  </form></div></div></div>
+{% endblock %}

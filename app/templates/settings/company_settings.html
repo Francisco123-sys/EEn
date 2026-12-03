@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head %}
+{% block title %}Configurações{% endblock %}
+{% block content %}
+{% call page_head("Configurações da empresa", [("Administração", None), ("Configurações", None)], current_company.name) %}
+  <a class="btn btn-outline-secondary" href="{{ url_for('settings.departments_list') }}"><i data-lucide="network"></i>Departamentos</a>
+  <a class="btn btn-outline-secondary" href="{{ url_for('settings.cost_centers_list') }}"><i data-lucide="target"></i>Centros de custos</a>
+  <a class="btn btn-outline-secondary" href="{{ url_for('settings.branches_list') }}"><i data-lucide="map-pin"></i>Filiais</a>
+{% endcall %}
+<form method="post">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="row g-3">
+    <div class="col-xl-7"><div class="card h-100"><div class="card-header">Contas usadas nas contabilizações automáticas</div>
+      <div class="card-body small text-muted pb-0">Facturas, pagamentos, despesas, salários, depreciações e apuramentos usam estas contas. Têm de ser contas de movimento.</div>
+      <div class="table-responsive"><table class="table align-middle small"><tbody>
+        {% for key, meta in system_accounts.items() %}<tr><td>{{ meta[1] }}</td><td style="width:55%">
+          <select name="account.{{ key }}" class="form-select form-select-sm">{% for aid, alabel in accounts %}{% set acode = alabel.split(' — ')[0] %}<option value="{{ acode }}" {{ 'selected' if acode == mapping[key] }}>{{ alabel }}</option>{% endfor %}</select></td></tr>{% endfor %}
+      </tbody></table></div></div></div>
+    <div class="col-xl-5">
+      <div class="card"><div class="card-header">Regras de controlo e salários</div><div class="card-body row g-3">
+        {% for key, meta in numeric.items() %}<div class="col-12"><label class="form-label">{{ meta[0] }}</label><input name="{{ key }}" class="form-control" value="{{ values[key] }}" inputmode="decimal"></div>{% endfor %}
+      </div></div>
+      <div class="card mt-3"><div class="card-header">Plano de contas base</div><div class="card-body small">
+        <p class="text-muted">Acrescenta as contas base em falta (ex.: após actualização do sistema). Contas existentes não são alteradas.</p>
+        <button class="btn btn-sm btn-outline-secondary" formaction="{{ url_for('settings.sync_chart') }}" formnovalidate>Sincronizar contas base</button>
+      </div></div>
+    </div>
+  </div>
+  <div class="mt-3"><button class="btn btn-primary"><i data-lucide="save"></i>Guardar configurações</button></div>
+</form>
+<div class="card mt-4" style="max-width:640px"><div class="card-header">Logótipo</div><div class="card-body d-flex gap-3 align-items-center">
+  {% if company_logo %}<img src="{{ company_logo }}" alt="Logótipo" style="max-height:64px;max-width:160px" class="border rounded p-1 bg-white">{% endif %}
+  <form method="post" action="{{ url_for('settings.logo') }}" enctype="multipart/form-data" class="d-flex gap-2 flex-grow-1">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="file" name="file" class="form-control form-control-sm" accept=".png,.jpg,.jpeg" required>
+    <button class="btn btn-sm btn-outline-primary text-nowrap">Carregar</button></form>
+</div></div>
+{% endblock %}

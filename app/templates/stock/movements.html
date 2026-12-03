@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, pagination, empty, export_link %}
+{% block title %}Movimentos de stock{% endblock %}
+{% block content %}
+{% call page_head('Movimentos de stock', [("Stock", url_for('stock.index')), ("Movimentos", None)]) %}
+  {{ export_link('stock.movements', ('pdf','xlsx','csv')) }}
+{% endcall %}
+<div class="card">
+  <form class="filter-bar" method="get" data-autosubmit>
+    <input type="search" name="q" value="{{ q }}" class="form-control grow" placeholder="Produto, SKU ou código de barras">
+    <select name="tipo" class="form-select"><option value="">Todos os tipos</option>{% for k, v in kinds.items() %}<option value="{{ k }}" {{ 'selected' if kind == k }}>{{ v }}</option>{% endfor %}</select>
+    <input type="date" name="start" class="form-control" value="{{ start.isoformat() if start else '' }}">
+    <input type="date" name="end" class="form-control" value="{{ end.isoformat() if end else '' }}">
+  </form>
+  {% if page.items %}<div class="table-responsive"><table class="table table-hover table-sm small align-middle">
+    <thead><tr><th>Data</th><th>Produto</th><th>Tipo</th><th class="num">Qtd.</th><th class="num">Valor</th><th class="num">Saldo</th><th>Utilizador</th></tr></thead>
+    <tbody>{% for m in page.items %}<tr><td>{{ m.date|date_pt }}</td><td><a href="{{ url_for('stock.product_detail', obj_id=m.product_id) }}">{{ m.product.sku }} — {{ m.product.name }}</a></td>
+      <td>{{ m.kind_label }}</td><td class="num {{ 'text-neg' if m.quantity < 0 }}">{{ '%g'|format(m.quantity) }}</td><td class="num">{{ m.value|money(show_currency=False) }}</td>
+      <td class="num">{{ '%g'|format(m.balance_quantity) }}</td><td>{{ m.created_by.name }}</td></tr>{% endfor %}</tbody></table></div>
+    {{ pagination(page, 'stock.movements') }}
+  {% else %}{{ empty('history', 'Nenhum movimento encontrado.') }}{% endif %}
+</div>
+{% endblock %}

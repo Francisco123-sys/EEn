@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, export_link, pagination, empty %}
+{% block title %}Registo de actividades{% endblock %}
+{% block content %}
+{% call page_head("Registo de actividades", [("Administração", None), ("Registo", None)], "Audit trail só de inserção: nenhum utilizador pode alterar ou eliminar estes registos.") %}{{ export_link('admin.logs') }}{% endcall %}
+<div class="card">
+  <form class="filter-bar" method="get" data-autosubmit>
+    <input type="search" name="action" value="{{ action }}" class="form-control" placeholder="Acção (ex.: entry., auth.)">
+    <input type="search" name="user" value="{{ user_q }}" class="form-control grow" placeholder="Email do utilizador">
+    <select name="result" class="form-select"><option value="">Todos os resultados</option><option value="success" {{ 'selected' if result == 'success' }}>Sucesso</option><option value="failure" {{ 'selected' if result == 'failure' }}>Falha</option></select>
+  </form>
+  {% if page.items %}
+  <div class="table-responsive"><table class="table table-hover align-middle small">
+    <thead><tr><th>Data</th><th>Utilizador</th><th>Acção</th><th>Registo</th><th>Resultado</th><th>IP</th><th>Detalhes</th></tr></thead>
+    <tbody>{% for l in page.items %}
+      <tr><td class="text-nowrap">{{ l.created_at|datetime_pt }}</td><td>{{ l.user_email or '—' }}</td><td><code>{{ l.action }}</code></td>
+        <td>{{ l.entity or '' }}{% if l.entity_id %} #{{ l.entity_id }}{% endif %}</td>
+        <td>{% if l.result == 'success' %}<span class="status status-posted">Sucesso</span>{% else %}<span class="status status-reversed">Falha</span>{% endif %}</td>
+        <td>{{ l.ip_address or '' }}</td>
+        <td style="max-width:380px">
+          {% if l.details %}<div>{{ l.details }}</div>{% endif %}
+          {% if l.old_values or l.new_values %}<details><summary class="text-primary">Valores</summary>
+            {% if l.old_values %}<div class="text-muted mt-1">Anteriores:</div><pre class="small mb-1 text-wrap">{{ l.old_values|tojson(indent=1) }}</pre>{% endif %}
+            {% if l.new_values %}<div class="text-muted">Novos:</div><pre class="small mb-0 text-wrap">{{ l.new_values|tojson(indent=1) }}</pre>{% endif %}
+          </details>{% endif %}
+        </td></tr>{% endfor %}
+    </tbody></table></div>
+  {{ pagination(page, 'admin.logs') }}
+  {% else %}{{ empty('scroll-text', 'Sem registos para os filtros indicados.') }}{% endif %}
+</div>
+{% endblock %}

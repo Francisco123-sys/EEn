@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, badge, attachments %}
+{% block title %}{{ inv.number or 'Rascunho' }}{% endblock %}
+{% block content %}
+{% macro act(name, label, icon, cls='btn-primary', confirm=None) -%}
+<form method="post" action="{{ url_for('finance.invoice_action', invoice_id=inv.id, action=name) }}" {% if confirm %}data-confirm="{{ confirm }}"{% endif %}>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn {{ cls }}"><i data-lucide="{{ icon }}"></i>{{ label }}</button></form>
+{%- endmacro %}
+{% call page_head(inv.type_label ~ ' ' ~ (inv.number or '(rascunho)'), [("Facturação", url_for('finance.invoices')), (inv.number or 'Rascunho', None)], inv.client.name) %}
+  <a class="btn btn-outline-secondary" target="_blank" rel="noopener" href="{{ url_for('finance.invoice_pdf_view', invoice_id=inv.id) }}"><i data-lucide="file-text"></i>PDF</a>
+  {% if current_user.can('finance.manage') %}
+    {% if inv.status == 'draft' %}
+      <a class="btn btn-outline-primary" href="{{ url_for('finance.invoice_form', invoice_id=inv.id) }}"><i data-lucide="pencil"></i>Editar</a>
+      {{ act('eliminar', 'Eliminar', 'trash-2', 'btn-outline-danger', 'Eliminar este rascunho?') }}
+      {{ act('emitir', 'Emitir', 'send', 'btn-primary', 'Emitir o documento? A numeração é atribuída e o lançamento contabilístico é gerado.') }}
+    {% endif %}
+    {% if inv.doc_type == 'FP' and inv.status == 'issued' %}{{ act('converter', 'Converter em factura', 'repeat') }}{% endif %}
+    {% if inv.doc_type in ['FT','ND'] and inv.status in ['issued','partial'] %}
+      <button class="btn btn-success" data-bs-toggle="modal" data-bs-target="#pay-modal"><i data-lucide="banknote"></i>Registar recebimento</button>
+      <a class="btn btn-outline-secondary" href="{{ url_for('finance.invoice_form', tipo='NC', ref=inv.id, cliente=inv.client_id) }}"><i data-lucide="file-minus"></i>Nota de crédito</a>
+    {% endif %}
+    {% if inv.status == 'issued' and current_user.can('accounting.reverse') %}
+      <button class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#cancel-modal"><i data-lucide="ban"></i>Anular</button>
+    {% endif %}
+  {% endif %}
+{% endcall %}
+<div class="row g-3">
+  <div class="col-xl-8">
+    <div class="card">
+      <div class="card-body d-flex flex-wrap gap-4">
+        <div><div class="small text-muted">Estado</div>{{ badge(inv.display_status, inv.status_label) }}</div>
+        <div><div class="small text-muted">Data</div><div class="fw-semibold">{{ inv.date|date_pt }}</div></div>
+        <div><div class="small text-muted">Vencimento</div><div class="fw-semibold {{ 'text-neg' if inv.is_overdue }}">{{ inv.due_date|date_pt }}</div></div>
+        <div><div class="small text-muted">Cliente</div><a class="fw-semibold" href="{{ url_for('finance.client_detail', obj_id=inv.client_id) }}">{{ inv.client.name }}</a> <span class="small text-muted">NUIT {{ inv.client.nuit or '—' }}</span></div>
+        {% if inv.related %}<div><div class="small text-muted">Referente a</div><a href="{{ url_for('finance.invoice_detail', invoice_id=inv.related.id) }}">{{ inv.related.number }}</a></div>{% endif %}
+        {% if inv.entry %}<div><div class="small text-muted">Lançamento</div><a href="{{ url_for('accounting.entry_detail', entry_id=inv.entry.id) }}">{{ inv.entry.reference }}</a></div>{% endif %}
+      </div>
+      {% if inv.status == 'cancelled' %}<div class="alert alert-danger rounded-0 border-0 mb-0 small">Anulado: {{ inv.cancelled_reason }}</div>{% endif %}
+      {% if inv.doc_type == 'FP' %}<div class="alert alert-info rounded-0 border-0 mb-0 small">Factura proforma: sem efeito contabilístico nem fiscal.</div>{% endif %}
+      <div class="table-responsive"><table class="table table-sm align-middle small">
+        <thead><tr><th>Descrição</th><th class="num">Qtd.</th><th class="num">Preço</th><th class="num">Desc.</th><th class="num">Imposto</th><th>Conta</th><th class="num">Líquido</th><th class="num">Total</th></tr></thead>
+        <tbody>{% for i in inv.items %}<tr><td>{{ i.description }}</td><td class="num">{{ '%.3f'|format(i.quantity)|replace('.000','') }}</td>
+          <td class="num">{{ i.unit_price|money(show_currency=False) }}</td><td class="num">{{ '%.0f'|format(i.discount_pct) }}%</td>
+          <td class="num">{{ '%.2f'|format(i.tax_rate) }}%</td><td class="small">{{ i.revenue_account.code }}</td>
+          <td class="num">{{ i.net|money(show_currency=False) }}</td><td class="num">{{ i.total|money(show_currency=False) }}</td></tr>{% endfor %}</tbody>
+        <tfoot>
+          <tr><td colspan="7" class="text-end">Subtotal</td><td class="num">{{ inv.subtotal|money }}</td></tr>
+          <tr><td colspan="7" class="text-end">Descontos</td><td class="num">{{ (-inv.discount_total)|money }}</td></tr>
+          <tr><td colspan="7" class="text-end">Impostos</td><td class="num">{{ inv.tax_total|money }}</td></tr>
+          <tr><td colspan="7" class="text-end">Total</td><td class="num">{{ inv.total|money }}</td></tr>
+        </tfoot>
+      </table></div>
+    </div>
+    {% if inv.notes %}<div class="card mt-3"><div class="card-body small"><strong>Observações:</strong> {{ inv.notes }}</div></div>{% endif %}
+  </div>
+  <div class="col-xl-4">
+    <div class="card">
+      <div class="card-header">Liquidação</div>
+      <div class="card-body small">
+        <div class="d-flex justify-content-between"><span>Total</span><span class="fw-semibold">{{ inv.total|money }}</span></div>
+        <div class="d-flex justify-content-between"><span>Recebido</span><span>{{ inv.paid_amount|money }}</span></div>
+        <div class="d-flex justify-content-between"><span>Notas de crédito</span><span>{{ inv.credited_amount|money }}</span></div>
+        <div class="d-flex justify-content-between border-top pt-2 mt-2"><span class="fw-bold">Em dívida</span><span class="fw-bold">{{ inv.balance|money }}</span></div>
+        {% if inv.total %}<div class="progress mt-2" style="height:6px"><div class="progress-bar bg-success" style="width:{{ (((inv.paid_amount + inv.credited_amount) * 100 / inv.total)|int) if inv.total else 0 }}%"></div></div>{% endif %}
+      </div>
+      {% if inv.payments or credit_notes %}
+      <ul class="list-group list-group-flush small">
+        {% for p in inv.payments %}<li class="list-group-item d-flex justify-content-between" style="background:transparent"><a href="{{ url_for('finance.payment_detail', payment_id=p.id) }}">{{ p.number }}</a><span>{{ p.date|date_pt }}</span><span class="{{ 'text-decoration-line-through' if p.status == 'cancelled' }}">{{ p.amount|money }}</span></li>{% endfor %}
+        {% for n in credit_notes %}<li class="list-group-item d-flex justify-content-between" style="background:transparent"><a href="{{ url_for('finance.invoice_detail', invoice_id=n.id) }}">{{ n.number or 'NC (rascunho)' }}</a><span>{{ n.date|date_pt }}</span><span>{{ n.total|money }}</span></li>{% endfor %}
+      </ul>{% endif %}
+    </div>
+    {{ attachments(documents, 'invoice', inv.id, current_user.can('finance.manage')) }}
+  </div>
+</div>
+
+<div class="modal fade" id="pay-modal" tabindex="-1" aria-hidden="true"><div class="modal-dialog"><div class="modal-content">
+  <form method="post" action="{{ url_for('finance.invoice_action', invoice_id=inv.id, action='receber') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="modal-header"><h5 class="modal-title">Recebimento — {{ inv.number }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body row g-3">
+      <div class="col-6"><label class="form-label">Data</label><input type="date" name="date" class="form-control" value="{{ today.isoformat() }}" required></div>
+      <div class="col-6"><label class="form-label">Valor (pagamento parcial permitido)</label><input name="amount" class="form-control text-end" value="{{ '%.2f'|format(inv.balance)|replace('.', ',') }}" required inputmode="decimal"></div>
+      <div class="col-6"><label class="form-label">Meio</label><select name="method" class="form-select">{% for k, v in methods.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
+      <div class="col-6"><label class="form-label">Recebido em</label><select name="bank_account_id" class="form-select" required>{% for bid, name in banks %}<option value="{{ bid }}">{{ name }}</option>{% endfor %}</select>
+        {% if not banks %}<div class="form-text text-neg">Crie uma conta em Tesouraria.</div>{% endif %}</div>
+      <div class="col-12"><label class="form-label">Referência (n.º transacção M-Pesa, cheque, transferência)</label><input name="reference" class="form-control" maxlength="100"></div>
+    </div>
+    <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-success">Registar</button></div>
+  </form></div></div></div>
+
+<div class="modal fade" id="cancel-modal" tabindex="-1" aria-hidden="true"><div class="modal-dialog"><div class="modal-content">
+  <form method="post" action="{{ url_for('finance.invoice_action', invoice_id=inv.id, action='anular') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="modal-header"><h5 class="modal-title">Anular {{ inv.number }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body"><p class="small text-muted">Procedimento autorizado: o documento mantém a numeração, fica marcado como anulado e o lançamento é estornado.</p>
+      <label class="form-label">Data do estorno</label><input type="date" name="date" class="form-control mb-3" value="{{ today.isoformat() }}">
+      <label class="form-label">Motivo (obrigatório)</label><textarea name="reason" class="form-control" rows="3" required minlength="10"></textarea></div>
+    <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-danger">Anular documento</button></div>
+  </form></div></div></div>
+{% endblock %}

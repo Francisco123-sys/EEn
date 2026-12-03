@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, field, badge %}
+{% block title %}Relatório {{ a.code }}{% endblock %}
+{% block content %}
+{% call page_head('Relatório e parecer — ' ~ a.code, [("Auditorias", url_for('audit.index')), (a.code, url_for('audit.detail', audit_id=a.id)), ("Relatório", None)], "O sistema disponibiliza modelos; a selecção, revisão e aprovação do parecer cabem ao auditor autorizado. Não é emitida qualquer opinião automaticamente.") %}
+  {% if rep %}<a class="btn btn-outline-secondary" target="_blank" rel="noopener" href="{{ url_for('audit.report_pdf', audit_id=a.id) }}"><i data-lucide="file-text"></i>PDF</a>{% endif %}
+  {% if rep and rep.status == 'review' and current_user.can('audit.opinion') %}
+    <form method="post" action="{{ url_for('audit.report_return', audit_id=a.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-outline-danger">Devolver</button></form>
+    <form method="post" action="{{ url_for('audit.report_approve', audit_id=a.id) }}" data-confirm="Aprovar o relatório e o parecer como auditor autorizado? A validade depende ainda da assinatura profissional."><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-success"><i data-lucide="badge-check"></i>Aprovar</button></form>
+  {% endif %}
+{% endcall %}
+{% if rep %}<div class="mb-3">{{ badge({'draft':'draft','review':'review','approved':'paid'}[rep.status], rep.status_label) }}
+  <span class="small text-muted">Preparado por {{ rep.prepared_by.name }}{% if rep.approved_by %} · aprovado por {{ rep.approved_by.name }} em {{ rep.approved_at|datetime_pt }}{% endif %}</span></div>{% endif %}
+<div class="row g-3">
+  <div class="col-xl-8">
+    {% if (not rep or rep.status != 'approved') and current_user.can('audit.manage') %}
+    <form method="post" novalidate>{{ form.hidden_tag() }}
+      <div class="card mb-3"><div class="card-body row g-3">{{ field(form.executive_summary, 'col-12') }}{{ field(form.limitations, 'col-12') }}{{ field(form.conclusions, 'col-12') }}</div></div>
+      <div class="card mb-3"><div class="card-header">Parecer</div><div class="card-body row g-3">
+        {{ field(form.opinion_type, 'col-md-6') }}
+        <div class="col-md-6 d-flex align-items-end"><button class="btn btn-outline-secondary w-100" name="action" value="template"><i data-lucide="file-input"></i>Inserir texto do modelo seleccionado</button></div>
+        {{ field(form.opinion_text, 'col-12') }}
+      </div></div>
+      <div class="d-flex gap-2"><button class="btn btn-outline-primary" name="action" value="save"><i data-lucide="save"></i>Gravar minuta</button>
+        <button class="btn btn-primary" name="action" value="submit"><i data-lucide="send"></i>Gravar e submeter para revisão</button></div>
+    </form>
+    {% elif rep %}
+    <div class="card"><div class="card-body">
+      {% for label, text in [('Sumário executivo', rep.executive_summary), ('Limitações', rep.limitations), ('Conclusões', rep.conclusions)] %}<h6>{{ label }}</h6><p class="small" style="white-space:pre-line">{{ text or '—' }}</p>{% endfor %}
+      <h6>Parecer — {{ opinion_types.get(rep.opinion_type, '—') }}</h6><p class="small" style="white-space:pre-line">{{ rep.opinion_text or '—' }}</p>
+    </div></div>
+    {% else %}<div class="card"><div class="card-body small text-muted">Ainda não existe relatório.</div></div>{% endif %}
+  </div>
+  <div class="col-xl-4"><div class="card"><div class="card-header">Conteúdo gerado no relatório</div><div class="card-body small">
+    <p>O PDF inclui capa, identificação da empresa, índice, objectivos, âmbito e metodologia (do planeamento), constatações com evidências e classificação de risco, recomendações, resposta da gestão, plano de acção, conclusões, parecer e espaço para assinaturas.</p>
+    <div class="fw-semibold">{{ findings|length }} constatação(ões)</div>
+    <ul class="mb-0">{% for f in findings %}<li>{{ f.code }} — {{ f.title }} ({{ f.risk_label|lower }})</li>{% endfor %}</ul>
+  </div></div></div>
+</div>
+{% endblock %}

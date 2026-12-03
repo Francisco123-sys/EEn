@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, export_link, empty %}
+{% block title %}Balancete{% endblock %}
+{% block content %}
+{% call page_head("Balancete", [("Contabilidade", None), ("Balancete", None)], "Saldos iniciais, movimentos do período e saldos finais. Contas de agregação somam as subcontas.") %}{{ export_link('accounting.trial_balance') }}{% endcall %}
+<div class="card">
+  <form class="filter-bar" method="get" data-autosubmit>
+    <label class="small text-muted">De</label><input type="date" name="start" class="form-control" value="{{ start.isoformat() }}">
+    <label class="small text-muted">a</label><input type="date" name="end" class="form-control" value="{{ end.isoformat() }}">
+    <div class="form-check form-switch ms-2"><input class="form-check-input" type="checkbox" role="switch" id="all" name="all" value="1" {{ 'checked' if show_all }}><label class="form-check-label small" for="all">Mostrar contas sem movimentos</label></div>
+    {% set ok = totals.debit == totals.credit and totals.opening_debit == totals.opening_credit %}
+    <span class="ms-auto balance-pill {{ 'balance-ok' if ok else 'balance-bad' }}">{{ 'Débitos = Créditos' if ok else 'Balancete desequilibrado' }}</span>
+  </form>
+  {% if rows %}
+  <div class="table-responsive"><table class="table table-hover align-middle">
+    <thead>
+      <tr><th rowspan="2">Conta</th><th rowspan="2">Designação</th><th colspan="2" class="text-center">Saldo inicial</th><th colspan="2" class="text-center">Movimentos</th><th colspan="2" class="text-center">Saldo final</th></tr>
+      <tr><th class="num">Devedor</th><th class="num">Credor</th><th class="num">Débito</th><th class="num">Crédito</th><th class="num">Devedor</th><th class="num">Credor</th></tr>
+    </thead>
+    <tbody>{% for r in rows %}
+      <tr class="row-level-{{ [r.account.level, 3]|min }} {{ 'row-aggregate' if not r.account.allows_posting }}">
+        <td>{% if r.account.allows_posting %}<a href="{{ url_for('accounting.ledger', account=r.account.id, start=start.isoformat(), end=end.isoformat()) }}">{{ r.account.code }}</a>{% else %}{{ r.account.code }}{% endif %}</td>
+        <td>{{ r.account.name }}</td>
+        <td class="num">{{ r.opening_debit|money(show_currency=False) }}</td><td class="num">{{ r.opening_credit|money(show_currency=False) }}</td>
+        <td class="num">{{ r.debit|money(show_currency=False) }}</td><td class="num">{{ r.credit|money(show_currency=False) }}</td>
+        <td class="num">{{ r.closing_debit|money(show_currency=False) }}</td><td class="num">{{ r.closing_credit|money(show_currency=False) }}</td>
+      </tr>{% endfor %}
+    </tbody>
+    <tfoot><tr><td colspan="2">Totais (contas de movimento)</td>
+      <td class="num">{{ totals.opening_debit|money(show_currency=False) }}</td><td class="num">{{ totals.opening_credit|money(show_currency=False) }}</td>
+      <td class="num">{{ totals.debit|money(show_currency=False) }}</td><td class="num">{{ totals.credit|money(show_currency=False) }}</td>
+      <td class="num">{{ (totals.opening_debit + totals.debit)|money(show_currency=False) }}</td><td class="num">{{ (totals.opening_credit + totals.credit)|money(show_currency=False) }}</td></tr></tfoot>
+  </table></div>
+  {% else %}{{ empty('scale', 'Sem movimentos no período.') }}{% endif %}
+</div>
+{% endblock %}

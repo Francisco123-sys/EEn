@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, export3, pagination, empty %}
+{% block title %}Receitas{% endblock %}
+{% block content %}
+{% call page_head("Receitas sem factura", [("Finanças", None), ("Receitas", None)], "Recebimentos directos, prestações de serviço pontuais e outros rendimentos. Vendas a crédito registam-se em Facturação.") %}
+  {{ export3('finance.revenues') }}
+  {% if current_user.can('finance.manage') %}<a class="btn btn-primary" href="{{ url_for('finance.revenue_form') }}"><i data-lucide="plus"></i>Nova receita</a>{% endif %}
+{% endcall %}
+<div class="card">
+  <form class="filter-bar" method="get" data-autosubmit><input type="search" name="q" value="{{ q }}" class="form-control grow" placeholder="Número ou descrição"></form>
+  {% if page.items %}
+  <div class="table-responsive"><table class="table table-hover align-middle">
+    <thead><tr><th>Número</th><th>Data</th><th>Descrição</th><th>Cliente</th><th>Conta</th><th>Meio</th><th class="num">Total</th><th>Lançamento</th></tr></thead>
+    <tbody>{% for r in page.items %}<tr><td class="fw-semibold">{{ r.number }}</td><td>{{ r.date|date_pt }}</td><td>{{ r.description }}</td>
+      <td>{{ r.client.name if r.client else '—' }}</td><td class="small">{{ r.revenue_account.code }}</td><td>{{ r.method_label }}</td>
+      <td class="num">{{ r.total|money(show_currency=False) }}</td><td>{% if r.entry %}<a href="{{ url_for('accounting.entry_detail', entry_id=r.entry_id) }}">{{ r.entry.reference }}</a>{% endif %}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {{ pagination(page, 'finance.revenues') }}
+  {% else %}{{ empty('hand-coins', 'Sem receitas registadas.') }}{% endif %}
+</div>
+{% endblock %}

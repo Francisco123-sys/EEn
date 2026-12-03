@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head %}
+{% block title %}Assistente{% endblock %}
+{% block content %}
+{{ page_head('Assistente financeiro', [("Assistente", None)], 'Consulta os registos desta empresa. Não é IA generativa, não altera dados e não envia nada para fora.') }}
+<div class="card mb-3"><div class="card-body">
+  <form method="get" class="d-flex gap-2">
+    <input name="q" value="{{ question }}" class="form-control" maxlength="300" placeholder="Escreva a pergunta…" aria-label="Pergunta" required autofocus>
+    <button class="btn btn-primary"><i data-lucide="send"></i>Perguntar</button>
+  </form>
+  <div class="d-flex flex-wrap gap-2 mt-3">
+    {% for s in suggestions %}<a class="btn btn-sm btn-outline-secondary" href="{{ url_for('assistant.index', q=s) }}">{{ s }}</a>{% endfor %}
+  </div>
+</div></div>
+{% if answer %}
+<div class="card">
+  <div class="card-header">{{ answer.title }}</div>
+  <div class="card-body"><p class="mb-0 fs-5">{{ answer.text }}</p>{% if answer.note %}<p class="small text-muted mb-0 mt-2">{{ answer.note }}</p>{% endif %}</div>
+  {% if answer.rows %}<div class="table-responsive"><table class="table table-sm align-middle mb-0">
+    <thead><tr>{% for c in answer.columns %}<th>{{ c }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for row in answer.rows %}<tr>{% for cell in row %}<td>{{ cell }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>{% endif %}
+</div>
+{% endif %}
+{% endblock %}

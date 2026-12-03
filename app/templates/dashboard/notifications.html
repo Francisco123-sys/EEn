@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, pagination, empty %}
+{% block title %}Notificações{% endblock %}
+{% block content %}
+{% call page_head("Centro de notificações", [("Notificações", None)], "Facturas vencidas, pagamentos pendentes, prazos fiscais, auditorias, recomendações atrasadas, aprovações, documentos em falta, riscos críticos, irregularidades e encerramentos.") %}
+  <a class="btn btn-outline-secondary {{ 'active' if only_unread }}" href="{{ url_for('dashboard.notifications', nao_lidas=0 if only_unread else 1) }}"><i data-lucide="filter"></i>{{ 'Todas' if only_unread else 'Só não lidas' }}</a>
+  <form method="post" action="{{ url_for('dashboard.notifications_read_all') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-outline-secondary"><i data-lucide="check-check"></i>Marcar todas como lidas</button></form>
+  {% if current_company %}<form method="post" action="{{ url_for('dashboard.notifications_check') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-primary"><i data-lucide="refresh-cw"></i>Verificar alertas agora</button></form>{% endif %}
+{% endcall %}
+<div class="card">
+  {% if page.items %}<ul class="list-group list-group-flush">{% for n in page.items %}
+    <li class="list-group-item d-flex gap-3 align-items-start" style="background:transparent">
+      <span class="kpi-icon tone-{{ {'danger':'red','warning':'orange','success':'green'}.get(n.level, 'blue') }}"><i data-lucide="{{ {'danger':'alert-octagon','warning':'alert-triangle','success':'check-circle-2'}.get(n.level, 'info') }}"></i></span>
+      <div class="flex-grow-1"><div class="{{ 'fw-semibold' if not n.is_read }}">{% if n.link %}<a href="{{ n.link }}" class="text-reset" data-notification="{{ n.id }}">{{ n.title }}</a>{% else %}{{ n.title }}{% endif %}
+        {% if not n.is_read %}<span class="badge text-bg-primary ms-1">novo</span>{% endif %}</div>
+        <div class="small text-muted">{{ n.message or '' }}</div></div>
+      <span class="small text-muted text-nowrap">{{ n.created_at|datetime_pt }}</span></li>{% endfor %}</ul>
+  {{ pagination(page, 'dashboard.notifications') }}
+  {% else %}{{ empty('bell-off', 'Sem notificações.') }}{% endif %}
+</div>
+{% endblock %}

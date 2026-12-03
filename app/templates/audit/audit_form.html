@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, field %}
+{% block title %}{{ audit.code if audit else 'Nova auditoria' }}{% endblock %}
+{% block content %}
+{{ page_head(audit.code ~ ' — ' ~ audit.title if audit else 'Nova auditoria', [("Auditorias", url_for('audit.index')), ("Editar" if audit else "Nova", None)]) }}
+<form method="post" novalidate>{{ form.hidden_tag() }}
+  <div class="card mb-3"><div class="card-header">Identificação</div><div class="card-body row g-3">
+    {{ field(form.code, 'col-md-3') }}{{ field(form.title, 'col-md-6') }}{{ field(form.audit_type, 'col-md-3') }}
+    {{ field(form.lead_id, 'col-md-4') }}{{ field(form.department_id, 'col-md-4') }}{{ field(form.status, 'col-md-4') }}
+    {{ field(form.team, 'col-md-6') }}{{ field(form.start_date, 'col-md-3') }}{{ field(form.end_date, 'col-md-3') }}
+  </div></div>
+  <div class="card mb-3"><div class="card-header">Planeamento</div><div class="card-body row g-3">
+    {{ field(form.objectives, 'col-md-6') }}{{ field(form.scope, 'col-md-6') }}{{ field(form.criteria, 'col-md-6') }}
+    {{ field(form.methodology, 'col-md-6') }}{{ field(form.resources, 'col-12') }}
+  </div></div>
+  <div class="d-flex gap-2"><button class="btn btn-primary"><i data-lucide="save"></i>Gravar</button><a class="btn btn-light" href="{{ url_for('audit.index') }}">Cancelar</a></div>
+</form>
+{% endblock %}

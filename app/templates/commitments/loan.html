@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head %}
+{% block title %}{{ loan.lender }}{% endblock %}
+{% block content %}
+{{ page_head('Empréstimo — ' ~ loan.lender, [("Empréstimos", url_for('commitments.loans')), (loan.lender, None)], 'Capital em dívida: ' ~ loan.outstanding|money) }}
+{% if loan.next_installment and current_user.can('treasury.manage') %}
+<div class="card mb-3"><div class="card-body">
+  <form method="post" action="{{ url_for('commitments.loan_pay', loan_id=loan.id) }}" class="row g-2 align-items-end" data-confirm="Pagar a prestação {{ loan.next_installment.number }} ({{ loan.next_installment.total|money }})?">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="col-md-3"><label class="form-label" for="date">Data</label><input id="date" type="date" name="date" class="form-control" value="{{ today.isoformat() }}"></div>
+    <div class="col-md-5"><label class="form-label" for="bank_account_id">Pago de</label><select id="bank_account_id" name="bank_account_id" class="form-select">{% for v, n in banks %}<option value="{{ v }}">{{ n }}</option>{% endfor %}</select></div>
+    <div class="col-md-4"><button class="btn btn-success w-100"><i data-lucide="banknote"></i>Pagar prestação {{ loan.next_installment.number }}</button></div>
+  </form>
+</div></div>
+{% endif %}
+<div class="card"><div class="table-responsive"><table class="table table-sm align-middle small">
+  <thead><tr><th>N.º</th><th>Vencimento</th><th class="num">Capital</th><th class="num">Juros</th><th class="num">Prestação</th><th>Pago em</th><th>Lançamento</th></tr></thead>
+  <tbody>{% for i in loan.installments %}<tr><td>{{ i.number }}</td><td class="{{ 'text-neg' if not i.paid_date and i.due_date < today }}">{{ i.due_date|date_pt }}</td>
+    <td class="num">{{ i.principal|money(show_currency=False) }}</td><td class="num">{{ i.interest|money(show_currency=False) }}</td><td class="num">{{ i.total|money(show_currency=False) }}</td>
+    <td>{{ i.paid_date|date_pt }}</td><td>{{ i.entry.reference if i.entry else '—' }}</td></tr>{% endfor %}</tbody></table></div></div>
+{% endblock %}

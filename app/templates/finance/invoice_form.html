@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head %}
+{% block title %}{{ 'Editar documento' if invoice else 'Novo documento' }}{% endblock %}
+{% block content %}
+{{ page_head('Editar rascunho' if invoice else 'Novo documento de facturação', [("Facturação", url_for('finance.invoices')), ("Editar" if invoice else "Novo", None)], "Os totais e impostos são recalculados no servidor. As taxas de imposto vêm da Gestão fiscal.") }}
+{% set src = posted %}
+{% macro v(name, default='') %}{{ src.get(name) if src else default }}{% endmacro %}
+<form method="post" novalidate id="invoice-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="card mb-3"><div class="card-body row g-3">
+    <div class="col-md-3"><label class="form-label" for="doc_type">Tipo</label>
+      <select id="doc_type" name="doc_type" class="form-select">{% for k, lbl in types.items() %}<option value="{{ k }}" {{ 'selected' if (v('doc_type', invoice.doc_type if invoice else request.args.get('tipo', 'FT'))|trim) == k }}>{{ lbl }}</option>{% endfor %}</select></div>
+    <div class="col-md-5"><label class="form-label" for="client_id">Cliente</label>
+      <select id="client_id" name="client_id" class="form-select" required><option value="">Seleccionar…</option>
+        {% for cid, name in clients %}<option value="{{ cid }}" data-terms="{{ client_terms.get(cid, 30) }}" {{ 'selected' if (v('client_id', invoice.client_id if invoice else request.args.get('cliente', ''))|string|trim) == cid|string }}>{{ name }}</option>{% endfor %}</select>
+      {% if not clients %}<div class="form-text text-neg">Registe primeiro um cliente.</div>{% endif %}</div>
+    <div class="col-md-2"><label class="form-label" for="date">Data</label><input id="date" type="date" name="date" class="form-control" value="{{ v('date', (invoice.date if invoice else today).isoformat())|trim }}"></div>
+    <div class="col-md-2"><label class="form-label" for="due_date">Vencimento</label><input id="due_date" type="date" name="due_date" class="form-control" value="{{ v('due_date', (invoice.due_date.isoformat() if invoice else ''))|trim }}"></div>
+    <div class="col-md-6" id="related-wrap"><label class="form-label" for="related_invoice_id">Factura de referência (NC/ND)</label>
+      <select id="related_invoice_id" name="related_invoice_id" class="form-select"><option value="">—</option>
+        {% for o in open_invoices %}<option value="{{ o.id }}" {{ 'selected' if (v('related_invoice_id', invoice.related_invoice_id if invoice else request.args.get('ref', ''))|string|trim) == o.id|string }}>{{ o.number }} — {{ o.client.name }} (saldo {{ o.balance|money(show_currency=False) }})</option>{% endfor %}</select></div>
+    <div class="col-md-6"><label class="form-label" for="notes">Observações</label><input id="notes" name="notes" class="form-control" maxlength="1000" value="{{ v('notes', invoice.notes or '' if invoice else '')|trim }}"></div>
+  </div></div>
+  <div class="card">
+    <div class="card-header d-flex justify-content-between align-items-center">Produtos e serviços
+      <button type="button" class="btn btn-sm btn-outline-primary" id="add-item"><i data-lucide="plus"></i>Linha</button></div>
+    <div class="table-responsive"><table class="table lines-table align-middle">
+      <thead><tr><th style="min-width:180px">Produto (stock)</th><th style="min-width:220px">Descrição</th><th style="width:90px">Qtd.</th><th style="width:130px">Preço unit.</th><th style="width:80px">Desc. %</th><th style="min-width:160px">Imposto</th><th style="min-width:180px">Conta de rendimentos</th><th class="num" style="width:130px">Total</th><th></th></tr></thead>
+      <tbody id="items-body"></tbody>
+      <tfoot>
+        <tr><td colspan="7" class="text-end">Subtotal líquido</td><td class="num" id="t-net">0,00</td><td></td></tr>
+        <tr><td colspan="7" class="text-end">Impostos</td><td class="num" id="t-tax">0,00</td><td></td></tr>
+        <tr><td colspan="7" class="text-end">Total</td><td class="num" id="t-total">0,00</td><td></td></tr>
+      </tfoot>
+    </table></div>
+    <div class="card-body border-top d-flex flex-wrap gap-2 justify-content-end">
+      <a class="btn btn-light" href="{{ url_for('finance.invoices') }}">Cancelar</a>
+      <button class="btn btn-outline-primary" name="action" value="save"><i data-lucide="save"></i>Gravar rascunho</button>
+      <button class="btn btn-primary" name="action" value="issue" data-confirm-submit="Emitir o documento? Após a emissão não pode ser alterado (só anulado ou corrigido por nota de crédito)."><i data-lucide="send"></i>Emitir</button>
+    </div>
+  </div>
+</form>
+<template id="item-template">
+  <tr>
+    <td><select name="item_product" class="form-select form-select-sm"><option value="">— Serviço / outro —</option>
+      {% for p in products %}<option value="{{ p.id }}" data-name="{{ p.name }}" data-price="{{ '%.2f'|format(p.sale_price) }}" data-tax="{{ p.tax_id or '' }}">{{ p.sku }} — {{ p.name }} ({{ p.quantity_label }})</option>{% endfor %}</select></td>
+    <td><input name="item_description" class="form-control form-control-sm" maxlength="250" required></td>
+    <td><input name="item_quantity" class="form-control form-control-sm text-end" inputmode="decimal" value="1"></td>
+    <td><input name="item_price" class="form-control form-control-sm text-end" inputmode="decimal" placeholder="0,00"></td>
+    <td><input name="item_discount" class="form-control form-control-sm text-end" inputmode="decimal" value="0"></td>
+    <td><select name="item_tax" class="form-select form-select-sm"><option value="" data-rate="0">Isento / sem imposto</option>
+      {% for tid, label in taxes %}<option value="{{ tid }}">{{ label }}</option>{% endfor %}</select></td>
+    <td><select name="item_account" class="form-select form-select-sm">{% for aid, label in accounts %}<option value="{{ aid }}" {{ 'selected' if label.startswith(default_account ~ ' ') }}>{{ label }}</option>{% endfor %}</select></td>
+    <td class="num item-total">0,00</td>
+    <td><button type="button" class="btn btn-sm btn-light" data-remove title="Remover"><i data-lucide="trash-2"></i></button></td>
+  </tr>
+</template>
+<script type="application/json" id="initial-items">{{ items|tojson }}</script>
+<script type="application/json" id="tax-rates">{{ tax_rates|default({})|tojson }}</script>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/invoice_form.js') }}"></script>{% endblock %}

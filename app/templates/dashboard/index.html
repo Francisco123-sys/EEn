@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status, badge %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<div id="dashboard">
+  <div class="fa-page-head">
+    <div>
+      <div class="text-muted small">Bom trabalho, {{ current_user.name.split()[0] }}</div>
+      <h1>Visão geral financeira</h1>
+      <div class="mt-1" data-balance-check></div>
+    </div>
+    <form id="period-form" class="d-flex flex-wrap gap-2 align-items-center no-print">
+      <div class="btn-group btn-group-sm period-presets" role="group" aria-label="Período">
+        <button type="button" class="btn btn-outline-secondary" data-preset="day">Hoje</button>
+        <button type="button" class="btn btn-outline-secondary" data-preset="week">Semana</button>
+        <button type="button" class="btn btn-outline-secondary" data-preset="month">Mês</button>
+        <button type="button" class="btn btn-outline-secondary" data-preset="quarter">Trimestre</button>
+        <button type="button" class="btn btn-outline-secondary" data-preset="semester">Semestre</button>
+        <button type="button" class="btn btn-outline-secondary active" data-preset="year">Ano</button>
+        <button type="button" class="btn btn-outline-secondary" data-preset="last-year">Ano anterior</button>
+      </div>
+      <input type="date" name="start" class="form-control form-control-sm" style="width:auto" value="{{ start.isoformat() }}" aria-label="Data inicial">
+      <input type="date" name="end" class="form-control form-control-sm" style="width:auto" value="{{ end.isoformat() }}" aria-label="Data final">
+    </form>
+  </div>
+
+  {% macro kpi(key, label, icon, tone, sub=None) -%}
+  <div class="col-sm-6 col-xl-3"><div class="card kpi">
+    <div class="kpi-label"><span class="kpi-icon tone-{{ tone }}"><i data-lucide="{{ icon }}"></i></span>{{ label }}</div>
+    <div class="kpi-value skeleton" data-kpi="{{ key }}">0 000 000,00 MT</div>
+    {% if sub %}<div class="kpi-sub">{{ sub }}</div>{% endif %}
+  </div></div>
+  {%- endmacro %}
+  {% macro counter(key, label, icon, tone, href, perm) -%}
+  {% if current_user.can(perm) %}<div class="col-6 col-md-4 col-xl-2"><a class="card kpi text-reset h-100" href="{{ href }}">
+    <div class="kpi-label"><span class="kpi-icon tone-{{ tone }}"><i data-lucide="{{ icon }}"></i></span>{{ label }}</div>
+    <div class="kpi-value skeleton" data-counter="{{ key }}">00</div><div class="kpi-sub" data-counter-sub="{{ key }}">&nbsp;</div></a></div>{% endif %}
+  {%- endmacro %}
+
+  <div class="row g-3">
+    {{ kpi('revenue', 'Total de receitas', 'trending-up', 'blue', 'No período seleccionado') }}
+    {{ kpi('expense', 'Total de despesas', 'trending-down', 'orange', 'No período seleccionado') }}
+    {{ kpi('net_result', 'Resultado líquido', 'sigma', 'green', 'Receitas − despesas') }}
+    {{ kpi('cash', 'Saldo disponível', 'wallet', 'slate', 'Caixa e bancos à data final') }}
+    {{ kpi('assets', 'Activos', 'building-2', 'blue', 'À data final') }}
+    {{ kpi('liabilities', 'Passivos', 'landmark', 'red', 'À data final') }}
+    {{ kpi('equity', 'Capital próprio', 'pie-chart', 'green', 'Inclui o resultado acumulado') }}
+    <div class="col-sm-6 col-xl-3"><div class="card kpi">
+      <div class="kpi-label"><span class="kpi-icon tone-orange"><i data-lucide="hand-coins"></i></span>Receber / pagar</div>
+      <div class="d-flex justify-content-between mt-2 small"><span class="text-muted">A receber</span><span class="fw-bold skeleton" data-kpi="receivables">000 000,00</span></div>
+      <div class="d-flex justify-content-between mt-1 small"><span class="text-muted">A pagar</span><span class="fw-bold skeleton" data-kpi="payables">000 000,00</span></div>
+    </div></div>
+  </div>
+
+  <div class="row g-3 mt-1">
+    {{ counter('overdue_invoices', 'Facturas vencidas', 'alarm-clock', 'red', url_for('finance.invoices', status='overdue'), 'finance.view') }}
+    {{ counter('tax_pending', 'Obrigações fiscais', 'percent', 'orange', url_for('tax.obligations', status='pending'), 'tax.view') }}
+    {{ counter('audits_running', 'Auditorias em curso', 'clipboard-check', 'blue', url_for('audit.index', status='in_progress'), 'audit.view') }}
+    {{ counter('irregularities', 'Irregularidades', 'radar', 'red', url_for('audit.irregularities'), 'irregularities.view') }}
+    {{ counter('critical_risks', 'Riscos críticos', 'flame', 'orange', url_for('risks.index'), 'risks.view') }}
+    {{ counter('recommendations_pending', 'Recomendações pendentes', 'list-todo', 'slate', url_for('audit.index'), 'audit.view') }}
+  </div>
+
+  <div class="row g-3 mt-1">
+    <div class="col-xl-8"><div class="card h-100">
+      <div class="card-header d-flex justify-content-between"><span>Receitas vs despesas · <span data-year></span></span><span class="small text-muted fw-normal">mensal</span></div>
+      <div class="card-body"><div class="chart-box"><canvas id="chart-revexp" aria-label="Receitas e despesas por mês" role="img"></canvas></div></div>
+    </div></div>
+    <div class="col-xl-4"><div class="card h-100">
+      <div class="card-header">Despesas por natureza</div>
+      <div class="card-body"><div class="chart-box"><canvas id="chart-expenses" aria-label="Distribuição das despesas" role="img"></canvas>
+        <div id="expenses-empty" class="empty d-none position-absolute top-50 start-50 translate-middle">Sem despesas no período.</div></div></div>
+    </div></div>
+    <div class="col-xl-6"><div class="card h-100">
+      <div class="card-header">Evolução mensal do resultado · <span data-year></span></div>
+      <div class="card-body"><div class="chart-box sm"><canvas id="chart-result" aria-label="Resultado mensal" role="img"></canvas></div></div>
+    </div></div>
+    {% if current_user.can('finance.view') %}
+    <div class="col-xl-6"><div class="card h-100">
+      <div class="card-header">Fluxo de caixa mensal · <span data-year></span></div>
+      <div class="card-body"><div class="chart-box sm"><canvas id="chart-cash" aria-label="Entradas e saídas de caixa" role="img"></canvas></div></div>
+    </div></div>{% endif %}
+    <div class="col-xl-6"><div class="card h-100">
+      <div class="card-header">Evolução patrimonial · <span data-year></span></div>
+      <div class="card-body"><div class="chart-box sm"><canvas id="chart-patrimony" aria-label="Activos, passivos e capital próprio" role="img"></canvas></div></div>
+    </div></div>
+    {% if current_user.can('budget.view') %}
+    <div class="col-xl-6"><div class="card h-100">
+      <div class="card-header d-flex justify-content-between">Cumprimento do orçamento <span class="small fw-normal" data-budget-pct></span></div>
+      <div class="card-body"><div class="chart-box sm"><canvas id="chart-budget" aria-label="Orçamento vs realizado" role="img"></canvas>
+        <div id="budget-empty" class="empty d-none position-absolute top-50 start-50 translate-middle">Sem orçamento aprovado para o ano.</div></div></div>
+    </div></div>{% endif %}
+    {% if current_user.can('audit.view') %}
+    <div class="col-md-6 col-xl-4"><div class="card h-100"><div class="card-header">Estado das auditorias</div>
+      <div class="card-body"><div class="chart-box sm"><canvas id="chart-audits" aria-label="Estado das auditorias" role="img"></canvas></div></div></div></div>
+    <div class="col-md-6 col-xl-4"><div class="card h-100"><div class="card-header">Constatações · <span data-year></span></div>
+      <div class="card-body"><div class="chart-box sm"><canvas id="chart-findings" aria-label="Constatações abertas e encerradas" role="img"></canvas></div></div></div></div>{% endif %}
+    {% if current_user.can('risks.view') %}
+    <div class="col-md-6 col-xl-4"><div class="card h-100">
+      <div class="card-header d-flex justify-content-between">Riscos abertos por nível <a class="small fw-normal" href="{{ url_for('risks.index') }}">Matriz</a></div>
+      <div class="card-body"><div class="chart-box sm"><canvas id="chart-risks" aria-label="Distribuição dos riscos" role="img"></canvas></div></div>
+    </div></div>{% endif %}
+    <div class="col-md-6 col-xl-4"><div class="card h-100">
+      <div class="card-header">Lançamentos</div>
+      <div class="card-body">
+        {% for code, label, cls in [('draft','Rascunhos','draft'),('pending','Pendentes de aprovação','pending'),('approved','Aprovados por contabilizar','approved'),('posted','Contabilizados','posted'),('reversed','Estornados','reversed')] %}
+        <a class="d-flex justify-content-between align-items-center py-2 border-bottom text-body" href="{{ url_for('accounting.entries', status=code) }}">
+          <span class="status status-{{ cls }}">{{ label }}</span><span class="fw-bold" data-entries="{{ code }}">0</span></a>
+        {% endfor %}
+      </div>
+    </div></div>
+    {% if to_approve or to_post or expenses or payrolls %}
+    <div class="col-xl-8"><div class="card h-100">
+      <div class="card-header">A aguardar a sua acção</div>
+      <div class="table-responsive"><table class="table table-hover align-middle">
+        <thead><tr><th>Operação</th><th>Data</th><th>Descrição</th><th class="num">Valor</th><th>Estado</th></tr></thead>
+        <tbody>
+        {% for e in to_approve + to_post %}<tr><td><a href="{{ url_for('accounting.entry_detail', entry_id=e.id) }}">{{ e.reference }}</a></td><td>{{ e.date|date_pt }}</td>
+            <td class="text-truncate" style="max-width:280px">{{ e.description }}</td><td class="num">{{ e.total_debit|money }}</td><td>{{ status(e) }}</td></tr>{% endfor %}
+        {% for x in expenses %}<tr><td><a href="{{ url_for('finance.expense_detail', expense_id=x.id) }}">{{ x.number }}</a></td><td>{{ x.date|date_pt }}</td>
+            <td class="text-truncate" style="max-width:280px">{{ x.description }}</td><td class="num">{{ x.total|money }}</td><td>{{ badge(x.status, x.status_label) }}</td></tr>{% endfor %}
+        {% for p in payrolls %}<tr><td><a href="{{ url_for('payroll.payroll_detail', payroll_id=p.id) }}">Folha {{ p.label }}</a></td><td>—</td><td>Aprovação da folha salarial</td>
+            <td class="num">{{ p.gross_total|money }}</td><td>{{ badge('pending', 'Por aprovar') }}</td></tr>{% endfor %}
+        </tbody></table></div>
+    </div></div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.js"></script>
+<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+{% endblock %}

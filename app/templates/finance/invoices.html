@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, export3, badge, pagination, empty, kpi_card %}
+{% block title %}Facturação{% endblock %}
+{% block content %}
+{% call page_head("Facturação", [("Finanças", None), ("Facturação", None)], "Facturas, proformas, notas de crédito e de débito. A emissão gera o lançamento contabilístico automaticamente.") %}
+  <a class="btn btn-outline-secondary" href="{{ url_for('finance.aging') }}"><i data-lucide="hourglass"></i>Antiguidade</a>
+  {{ export3('finance.invoices') }}
+  {% if current_user.can('finance.manage') %}<a class="btn btn-primary" href="{{ url_for('finance.invoice_form') }}"><i data-lucide="plus"></i>Novo documento</a>{% endif %}
+{% endcall %}
+<div class="row g-3 mb-3">
+  <div class="col-sm-6 col-xl-3">{{ kpi_card('Contas a receber', summary.open|money, 'hand-coins', 'blue', 'Facturas em aberto') }}</div>
+  <div class="col-sm-6 col-xl-3">{{ kpi_card('Facturas vencidas', summary.overdue|money, 'alarm-clock', 'red', summary.overdue_n ~ ' documento(s)', url_for('finance.invoices', status='overdue')) }}</div>
+  <div class="col-sm-6 col-xl-3">{{ kpi_card('Rascunhos', summary.drafts, 'file-pen', 'slate', 'Por emitir', url_for('finance.invoices', status='draft')) }}</div>
+  <div class="col-sm-6 col-xl-3">{{ kpi_card('Recebimentos', 'Registar', 'banknote', 'green', 'A partir da factura', url_for('finance.payments', direccao='in')) }}</div>
+</div>
+<div class="card">
+  <form class="filter-bar" method="get" data-autosubmit>
+    <input type="search" name="q" value="{{ q }}" class="form-control grow" placeholder="Número, cliente ou NUIT">
+    <select name="tipo" class="form-select"><option value="">Todos os tipos</option>{% for k, v in types.items() %}<option value="{{ k }}" {{ 'selected' if k == doc_type }}>{{ v }}</option>{% endfor %}</select>
+    <select name="status" class="form-select"><option value="">Todos os estados</option>{% for k, v in statuses.items() %}<option value="{{ k }}" {{ 'selected' if k == status }}>{{ v }}</option>{% endfor %}</select>
+  </form>
+  {% if page.items %}
+  <div class="table-responsive"><table class="table table-hover align-middle">
+    <thead><tr><th>Número</th><th>Tipo</th><th>Data</th><th>Vencimento</th><th>Cliente</th><th class="num">Total</th><th class="num">Em dívida</th><th>Estado</th></tr></thead>
+    <tbody>{% for i in page.items %}
+      <tr><td class="fw-semibold"><a href="{{ url_for('finance.invoice_detail', invoice_id=i.id) }}">{{ i.number or '(rascunho)' }}</a></td>
+        <td>{{ i.doc_type }}</td><td>{{ i.date|date_pt }}</td><td>{{ i.due_date|date_pt }}{% if i.is_overdue %} <span class="small text-neg">+{{ i.days_overdue }}d</span>{% endif %}</td>
+        <td>{{ i.client.name }}</td><td class="num">{{ i.total|money(show_currency=False) }}</td>
+        <td class="num">{{ i.balance|money(show_currency=False) if i.balance else '—' }}</td><td>{{ badge(i.display_status, i.status_label) }}</td></tr>
+    {% endfor %}</tbody></table></div>
+  {{ pagination(page, 'finance.invoices') }}
+  {% else %}{{ empty('receipt-text', 'Nenhum documento encontrado.') }}{% endif %}
+</div>
+{% endblock %}

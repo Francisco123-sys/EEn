@@ -1,0 +1,6 @@
+<form class="filter-bar no-print" method="get" data-autosubmit>
+  {% if single %}<label class="small text-muted">Data</label><input type="date" name="end" class="form-control" value="{{ end.isoformat() }}">
+  {% else %}<label class="small text-muted">De</label><input type="date" name="start" class="form-control" value="{{ start.isoformat() }}">
+  <label class="small text-muted">a</label><input type="date" name="end" class="form-control" value="{{ end.isoformat() }}">{% endif %}
+  {% for k, v in (extra or {}).items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+</form>
